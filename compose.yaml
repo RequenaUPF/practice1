@@ -21,6 +21,8 @@ services:
     volumes:
       - data:/data
     read_only: true             # it only needs to write in /data
+    deploy:
+      replicas: 2               # two workers share the job queue (ex 10, attack A6)
     restart: unless-stopped
 
 volumes:

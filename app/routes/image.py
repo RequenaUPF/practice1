@@ -5,6 +5,7 @@ from enum import Enum
 from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import Response
 
+from app.concurrency import heavy
 from app.uploads import save_upload
 from services.color import PIX_FMTS, ColorTranslator
 from services.ffmpeg_runner import ffmpeg, job_dir
@@ -38,8 +39,8 @@ async def resize(file: UploadFile = File(...),
     with job_dir() as d:
         src = await save_upload(file, d)
         dst = d / "resized.png"
-        ffmpeg(["-i", src, "-vf", "scale=%d:%d:flags=%s" % (width, height, algorithm.value),
-                dst])
+        vf = "scale=%d:%d:flags=%s" % (width, height, algorithm.value)
+        await heavy(ffmpeg, ["-i", src, "-vf", vf, dst])
         return Response(dst.read_bytes(), media_type="image/png")
 
 
@@ -54,8 +55,8 @@ async def chroma(file: UploadFile = File(...), scheme: Chroma = Form(Chroma.s420
     with job_dir() as d:
         src = await save_upload(file, d)
         dst = d / "chroma.png"
-        ct.subsample(src, dst, scheme.value)
         ffv1 = d / "lossless.mkv"
-        ct.export_pix_fmt(src, ffv1, PIX_FMTS[scheme.value])
+        await heavy(ct.subsample, src, dst, scheme.value)
+        await heavy(ct.export_pix_fmt, src, ffv1, PIX_FMTS[scheme.value])
         headers = {"X-Chroma-Scheme": scheme.value, "X-FFV1-Bytes": str(os.path.getsize(ffv1))}
         return Response(dst.read_bytes(), media_type="image/png", headers=headers)

@@ -68,3 +68,42 @@ def test_python_endpoints_have_a_lower_limit():
     r = client.post("/image/resize", data={"width": 10},
                     files={"file": ("x.png", img, "image/png")})
     assert r.status_code == 200
+
+
+# A6: one slow request must not freeze the API
+def test_heavy_work_runs_off_the_event_loop(monkeypatch):
+    import asyncio
+    import time
+
+    from app import concurrency
+
+    async def scenario():
+        slow = asyncio.create_task(concurrency.heavy(time.sleep, 0.5))
+        t = time.monotonic()
+        await asyncio.sleep(0.05)       # would take 0.5 s if `slow` blocked the loop
+        waited = time.monotonic() - t
+        await slow
+        return waited
+    assert asyncio.run(scenario()) < 0.3
+
+
+def test_busy_server_answers_503(monkeypatch):
+    import asyncio
+    import time
+
+    import pytest
+    from fastapi import HTTPException
+
+    from app import concurrency
+
+    async def scenario():
+        monkeypatch.setattr(concurrency, "_slots", asyncio.Semaphore(1))
+        monkeypatch.setattr(concurrency, "QUEUE_TIMEOUT", 0.1)
+        first = asyncio.create_task(concurrency.heavy(time.sleep, 0.5))
+        await asyncio.sleep(0.05)
+        with pytest.raises(HTTPException) as e:
+            await concurrency.heavy(time.sleep, 0)
+        await first
+        return e.value
+    err = asyncio.run(scenario())
+    assert err.status_code == 503 and err.headers["Retry-After"] == "10"
