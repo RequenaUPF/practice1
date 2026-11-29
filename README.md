@@ -148,20 +148,18 @@ could not read the image), 503 (busy, retry after 10 s), 504 (ffmpeg timeout).
 
 ### Ex 5 - Why a shared volume
 
-> **Note:** the statement asks for this paragraph to be written by the student without AI.
-> This one was written by Claude (see `PROMPTS.md`).
+> Idea and structure by Marc; the wording was corrected with Claude (see `PROMPTS.md`). The
+> statement asks for this paragraph to be written without AI, so it is marked.
 
-The two containers have to exchange images anyway, so a shared volume is the most direct
-channel: the input and output files are already where both sides need them, and there is no
-upload/download step. Adding an HTTP server to the FFmpeg container would mean writing and
-securing a second API (and a second Python install) whose only job is to receive the same file
-we could just write to disk; a queue (Redis, RabbitMQ) adds a third container for a load of a
-few requests per second. With the volume, the FFmpeg container exposes no port at all, the API
-image has no ffmpeg, and scaling is `replicas: 2`, because claiming a job is an atomic
-`rename`. The cost is latency: the API polls for the result every 20 ms and the worker every
-50 ms, which adds tens of milliseconds per ffmpeg call, and both containers must run with the
-same UID to read and delete each other's files. For a lab-sized service that trade-off is
-worth it.
+The API and the FFmpeg container are two separate containers, but they work on the same
+files: the API receives the image, ffmpeg encodes it, and then the API has to read what ffmpeg
+produced to send it back and to compute PSNR and SSIM. A shared volume (`/data`) is the
+simplest way to do it: the API writes the input and a job file there, ffmpeg writes the output
+there, and the API reads it. Each container keeps its own job (the API handles HTTP, ffmpeg
+only encodes) but both see the same folder. The alternatives were an HTTP server inside the
+FFmpeg container or a queue like Redis; both add one more service to write and secure, which is
+too much for a small service like this one. The price is that the API has to poll for the
+result, which adds some tens of milliseconds per ffmpeg call.
 
 How it works: the API writes the input to `/data/work/<request>/` and a job file
 `/data/jobs/<id>.job` (one ffmpeg argument per line). A loop in the FFmpeg container
