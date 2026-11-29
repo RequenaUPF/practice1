@@ -14,6 +14,10 @@ services:
     depends_on:
       - ffmpeg
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1g            # a bad request kills this container, not the host
 
   ffmpeg:
     build: ./ffmpeg
@@ -23,6 +27,9 @@ services:
     read_only: true             # it only needs to write in /data
     deploy:
       replicas: 2               # two workers share the job queue (ex 10, attack A6)
+      resources:
+        limits:
+          memory: 1g
     restart: unless-stopped
 
 volumes:

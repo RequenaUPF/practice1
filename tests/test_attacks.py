@@ -143,3 +143,16 @@ def test_ffmpeg_errors_are_422_without_internal_details(monkeypatch):
                     files={"file": ("x.png", png(8, 8), "image/png")})
     assert r.status_code == 422
     assert "/data" not in r.text
+
+
+# A7: small input, huge output (upscaling)
+def test_resize_output_has_a_pixel_limit():
+    r = client.post("/image/resize", data={"width": 8192, "height": 8192},
+                    files={"file": ("x.png", png(16, 16), "image/png")})
+    assert r.status_code == 413
+    r = client.post("/image/resize", data={"width": 8192},        # aspect kept: 8192x8192
+                    files={"file": ("x.png", png(16, 16), "image/png")})
+    assert r.status_code == 413
+    r = client.post("/image/resize", data={"width": 4096, "height": 4096},
+                    files={"file": ("x.png", png(16, 16), "image/png")})
+    assert r.status_code == 200

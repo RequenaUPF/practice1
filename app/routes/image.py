@@ -2,11 +2,12 @@
 import os
 from enum import Enum
 
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from PIL import Image
 from fastapi.responses import Response
 
 from app.concurrency import heavy
-from app.uploads import save_upload
+from app.uploads import MAX_PIXELS, save_upload
 from services.color import PIX_FMTS, ColorTranslator
 from services.ffmpeg_runner import ffmpeg, job_dir
 
@@ -38,6 +39,13 @@ async def resize(file: UploadFile = File(...),
     """Resize with ffmpeg's `scale` filter and return a PNG."""
     with job_dir() as d:
         src = await save_upload(file, d)
+        # the output also has a pixel limit: 2500x2500 -> 8192x8192 was a 500 MB ffmpeg (A7)
+        with Image.open(src) as im:
+            w, h = im.size
+        out_h = height if height > 0 else round(h * width / w)
+        if width * out_h > MAX_PIXELS:
+            raise HTTPException(413, "output too large: %dx%d, the limit is %d pixels"
+                                % (width, out_h, MAX_PIXELS))
         dst = d / "resized.png"
         vf = "scale=%d:%d:flags=%s" % (width, height, algorithm.value)
         # -frames:v 1: an animated GIF has many frames, a PNG only one (attack A5)
