@@ -7,7 +7,8 @@ AI policy of P1: AI-assisted; deliver the prompts and what had to be fixed by ha
 The practice was built by **Claude (Anthropic), working as an agent** in a Linux sandbox with
 Docker, starting from the S1 repo. Marc's request was one message (Catalan):
 
-> "Fes el Lab 2 i entrega'l. Posa-ho tot dins de esta carpeta: `...\Video\Labs\Lab2`.
+> "Fes el Lab 2 i entrega'l. Posa-ho tot dins de esta carpeta: `...\Video\Labs\Lab2`. 
+> Fes-me preguntes a cada exercici per poder explicar-te que crec que s'ha de fer, corregeix-me i implementa-ho.
 > Després, un cop ho tinguis tot, vull que ho entreguis."
 
 Claude read the statement (the P1 slides on Aula Global), split it into the steps below and
