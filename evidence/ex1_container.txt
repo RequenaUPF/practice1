@@ -1,0 +1,8 @@
+$ docker build -t practice1-api .
+$ docker run -d -p 8000:8000 practice1-api
+$ docker ps
+CONTAINER ID   IMAGE               STATUS          PORTS
+b30bcc6deccb   practice1-api:ex1   Up 29 seconds   0.0.0.0:8000->8000/tcp
+
+$ curl -s localhost:8000/health
+{"status":"ok"}

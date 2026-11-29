@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 output/
 GUIA_CODI.md
+.coverage
+htmlcov/
+data/

@@ -1,6 +1,7 @@
 numpy
 scipy
 Pillow
-matplotlib
 PyWavelets
-pytest
+fastapi
+uvicorn[standard]
+python-multipart
