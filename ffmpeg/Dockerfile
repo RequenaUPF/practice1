@@ -5,5 +5,7 @@ FROM ubuntu:24.04
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
+# Job loop used by docker-compose (ex 5). `docker run <image> -version` still runs plain ffmpeg.
+COPY worker.sh /usr/local/bin/worker.sh
 ENTRYPOINT ["ffmpeg"]
 CMD ["-version"]

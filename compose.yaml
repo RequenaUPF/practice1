@@ -1,0 +1,23 @@
+# ex 5: two containers that talk through a shared volume.
+#   docker compose up --build        API on http://localhost:8000/docs
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      FFMPEG_MODE: volume       # send ffmpeg work to the ffmpeg container
+      DATA_DIR: /data
+    volumes:
+      - data:/data
+    depends_on:
+      - ffmpeg
+
+  ffmpeg:
+    build: ./ffmpeg
+    entrypoint: ["/usr/local/bin/worker.sh"]
+    volumes:
+      - data:/data
+
+volumes:
+  data:
