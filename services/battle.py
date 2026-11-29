@@ -23,7 +23,7 @@ NEIGHBOURHOOD = 3
 def _size(src, workdir, args, ext, p, cache):
     if p not in cache:
         tmp = os.path.join(workdir, "try" + ext)
-        ffmpeg(["-i", src] + args(p) + [tmp])
+        ffmpeg(["-i", src, "-frames:v", 1] + args(p) + [tmp])
         cache[p] = os.path.getsize(tmp)
     return cache[p]
 
@@ -59,7 +59,7 @@ def battle(src, target, workdir):
             continue
         enc = os.path.join(workdir, name + ext)
         dec = os.path.join(workdir, name + "_decoded.png")
-        ffmpeg(["-i", src] + args(best[0]) + [enc])
+        ffmpeg(["-i", src, "-frames:v", 1] + args(best[0]) + [enc])
         ffmpeg(["-i", enc, "-pix_fmt", "rgb24", dec])
         p, s = quality_report(src, dec)
         results[name] = {"codec": name, pname: best[0], "bytes": os.path.getsize(enc),

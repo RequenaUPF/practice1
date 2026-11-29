@@ -107,3 +107,39 @@ def test_busy_server_answers_503(monkeypatch):
         return e.value
     err = asyncio.run(scenario())
     assert err.status_code == 503 and err.headers["Retry-After"] == "10"
+
+
+def gif_bytes():
+    frames = [Image.new("RGB", (32, 32), c) for c in ("red", "green", "blue")]
+    buf = io.BytesIO()
+    frames[0].save(buf, format="GIF", save_all=True, append_images=frames[1:])
+    return buf.getvalue()
+
+
+# A5: animated GIF made ffmpeg fail writing one PNG -> 500
+def test_animated_gif_uses_first_frame():
+    r = client.post("/image/resize", data={"width": 8},
+                    files={"file": ("a.gif", gif_bytes(), "image/gif")})
+    assert r.status_code == 200
+    first = np.asarray(Image.open(io.BytesIO(r.content)).convert("RGB"))
+    assert first[..., 0].mean() > 200 and first[..., 1].mean() < 50     # red
+
+
+def test_animated_gif_chroma_and_battle():
+    r = client.post("/image/chroma", files={"file": ("a.gif", gif_bytes(), "image/gif")})
+    assert r.status_code == 200
+    r = client.post("/battle", data={"target_bytes": 3000},
+                    files={"file": ("a.gif", gif_bytes(), "image/gif")})
+    assert r.status_code == 200
+
+
+def test_ffmpeg_errors_are_422_without_internal_details(monkeypatch):
+    from app.routes import image
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("/data/work/123/input.png: something internal")
+    monkeypatch.setattr(image, "ffmpeg", boom)
+    r = client.post("/image/resize", data={"width": 4},
+                    files={"file": ("x.png", png(8, 8), "image/png")})
+    assert r.status_code == 422
+    assert "/data" not in r.text

@@ -31,13 +31,14 @@ class ColorTranslator:
 
     # lossless codec (ffv1) so the file size shows only the subsampling
     def export_pix_fmt(self, src, dst, pix_fmt):
-        ffmpeg(["-i", src, "-pix_fmt", pix_fmt, "-c:v", "ffv1", dst])
+        ffmpeg(["-i", src, "-frames:v", 1, "-pix_fmt", pix_fmt, "-c:v", "ffv1", dst])
 
     def subsample(self, src, dst, scheme):
         """Round trip RGB -> YUV `scheme` -> RGB, so the chroma loss is visible in a PNG."""
         if scheme not in PIX_FMTS:
             raise ValueError("scheme must be one of " + ", ".join(PIX_FMTS))
-        ffmpeg(["-i", src, "-vf", "format=%s,format=rgb24" % PIX_FMTS[scheme], dst])
+        ffmpeg(["-i", src, "-frames:v", 1, "-vf", "format=%s,format=rgb24" % PIX_FMTS[scheme],
+                dst])
 
     def blur_chroma(self, rgb, sigma):
         yuv = self.rgb_to_yuv(rgb).astype(float)
@@ -54,4 +55,4 @@ class ColorTranslator:
         vf = "scale=iw/%d:ih/%d" % (factor, factor)
         if sws_flags:
             vf += ":flags=" + sws_flags
-        ffmpeg(["-i", src, "-vf", vf, dst])
+        ffmpeg(["-i", src, "-frames:v", 1, "-vf", vf, dst])

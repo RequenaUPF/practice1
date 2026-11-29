@@ -40,7 +40,8 @@ async def resize(file: UploadFile = File(...),
         src = await save_upload(file, d)
         dst = d / "resized.png"
         vf = "scale=%d:%d:flags=%s" % (width, height, algorithm.value)
-        await heavy(ffmpeg, ["-i", src, "-vf", vf, dst])
+        # -frames:v 1: an animated GIF has many frames, a PNG only one (attack A5)
+        await heavy(ffmpeg, ["-i", src, "-frames:v", 1, "-vf", vf, dst])
         return Response(dst.read_bytes(), media_type="image/png")
 
 
