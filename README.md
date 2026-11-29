@@ -139,16 +139,29 @@ could not read the image), 503 (busy, retry after 10 s), 504 (ffmpeg timeout).
 | 2 | FFmpeg container + `docker run ... -version` | `ffmpeg/Dockerfile`, `evidence/ex2_ffmpeg_version.txt` (bonus multi-stage build **not done**) |
 | 3 | `app/ services/ tests/`, S1 tests passing | `evidence/ex3_structure_and_tests.txt` |
 | 4 | Four endpoints working in `/docs` | `evidence/ex4_*.png` |
-| 5 | `docker compose up` + justification | `compose.yaml`, `evidence/ex5_compose.txt`, paragraph below |
+| 5 | `docker compose up` + justification | `compose.yaml`, `evidence/ex5_compose.txt`, paragraph below (AI-written, see note) |
 | 6 | `/battle` + prompts | `services/battle.py`, `PROMPTS.md`, `evidence/ex6_battle.png` |
 | 7 | Coverage >= 70 % in Docker + one wrong AI test | `evidence/ex7_coverage.png` (**94 %**), section below |
 | 8 | This README + checked Mermaid diagram | above |
 | 9 | Infra review, image size before/after | `AI_REVIEW.md` (API image 2.09 GB -> 809 MB), `evidence/ex9_image_sizes.txt` |
 | 10 | Attacks, fixes with commit links | `AI_ATTACKS.md`, `tests/test_attacks.py`, `evidence/attacks/` |
 
-### Ex 5 - Why a shared volume (written by Marc, without AI)
+### Ex 5 - Why a shared volume
 
-> MARC_PARAGRAPH_PLACEHOLDER
+> **Note:** the statement asks for this paragraph to be written by the student without AI.
+> This one was written by Claude (see `PROMPTS.md`).
+
+The two containers have to exchange images anyway, so a shared volume is the most direct
+channel: the input and output files are already where both sides need them, and there is no
+upload/download step. Adding an HTTP server to the FFmpeg container would mean writing and
+securing a second API (and a second Python install) whose only job is to receive the same file
+we could just write to disk; a queue (Redis, RabbitMQ) adds a third container for a load of a
+few requests per second. With the volume, the FFmpeg container exposes no port at all, the API
+image has no ffmpeg, and scaling is `replicas: 2`, because claiming a job is an atomic
+`rename`. The cost is latency: the API polls for the result every 20 ms and the worker every
+50 ms, which adds tens of milliseconds per ffmpeg call, and both containers must run with the
+same UID to read and delete each other's files. For a lab-sized service that trade-off is
+worth it.
 
 How it works: the API writes the input to `/data/work/<request>/` and a job file
 `/data/jobs/<id>.job` (one ffmpeg argument per line). A loop in the FFmpeg container

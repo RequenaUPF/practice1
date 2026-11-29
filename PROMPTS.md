@@ -12,8 +12,9 @@ with Docker, starting from the S1 repo. The human prompt was a single request (C
 
 Claude read the statement (the P1 slides on Aula Global) and broke it into the steps below.
 Each step is listed as the instruction it executed, so it can be repeated with any assistant.
-The only part **not** written by AI is the docker-compose justification paragraph (ex 5),
-which is in the README and was written by Marc.
+The ex 5 justification paragraph was **also** written by Claude, at Marc's explicit request,
+even though the statement asks for it to be written without AI. It is marked as such in the
+README.
 
 ## Prompts / steps
 
