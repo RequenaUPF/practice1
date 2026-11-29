@@ -1,7 +1,7 @@
 """FastAPI entry point.  Run:  uvicorn app.main:app --reload"""
 from fastapi import FastAPI
 
-from app.routes import color, image, jpeg
+from app.routes import battle, color, image, jpeg
 
 app = FastAPI(title="practice1 - JPEG as a Service",
               description="S1 (build your own JPEG) behind an API.",
@@ -9,6 +9,7 @@ app = FastAPI(title="practice1 - JPEG as a Service",
 app.include_router(color.router)
 app.include_router(image.router)
 app.include_router(jpeg.router)
+app.include_router(battle.router)
 
 
 @app.get("/health", tags=["health"])
