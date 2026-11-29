@@ -1,0 +1,21 @@
+# Only code, tests and the sample image go into the API image
+.git
+.gitignore
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.coverage
+htmlcov
+output
+data
+evidence
+docs
+ffmpeg
+*.md
+.env
+*.env
+compose.yaml
+Dockerfile
+.dockerignore

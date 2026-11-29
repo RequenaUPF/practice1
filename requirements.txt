@@ -1,7 +1,8 @@
-numpy
-scipy
-Pillow
-PyWavelets
-fastapi
-uvicorn[standard]
-python-multipart
+# Runtime dependencies (pinned: same versions on every machine and in Docker)
+numpy==2.5.5
+scipy==1.18.1
+Pillow==13.0.0
+PyWavelets==1.10.0
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34

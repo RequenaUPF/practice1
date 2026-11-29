@@ -1,0 +1,10 @@
+$ docker images   (before = commit bd1c0fc, after = this commit)
+IMAGE                            ID             DISK USAGE   CONTENT SIZE   EXTRA
+practice1-api:after-review       7e1173f0ac43        809MB          208MB        
+practice1-api:before-review      66e38cb9c81a       2.09GB          608MB        
+practice1-ffmpeg:before-review   7762a5667e99       1.22GB          393MB        
+
+$ docker compose exec api id
+uid=10001(app) gid=10001(app) groups=10001(app)
+$ docker compose exec ffmpeg id
+uid=10001(app) gid=10001(app) groups=10001(app)
