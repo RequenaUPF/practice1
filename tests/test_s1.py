@@ -1,10 +1,13 @@
-"""Unit tests (exercise 10). Run:  pytest -q"""
+"""S1 unit tests, unchanged except for the imports (P1 ex 3). Run:  pytest -q"""
 import numpy as np
 import pytest
 from scipy.fft import dctn
 
-from first_seminar import (QTABLE, ZIGZAG, ColorTranslator, DCTCodec,
-                           DWTCodec, MiniJPEG, psnr)
+from services import jpeg
+from services.color import ColorTranslator
+from services.dwt import DWTCodec
+from services.jpeg import QTABLE, ZIGZAG, DCTCodec, MiniJPEG
+from services.metrics import psnr
 
 RNG = np.random.default_rng(0)
 
@@ -54,22 +57,20 @@ def test_zigzag_table_is_a_permutation_with_known_start():
 
 
 def test_zigzag_roundtrip():
-    ct = ColorTranslator()
     m = np.arange(64).reshape(8, 8)
-    seq = ct.zigzag(m)
+    seq = jpeg.zigzag(m)
     assert len(seq) == 64
-    assert np.array_equal(ct.inverse_zigzag(seq), m)
+    assert np.array_equal(jpeg.inverse_zigzag(seq), m)
 
 
 @pytest.mark.parametrize("seq", [[], [5], [1, 2, 3], [0] * 63,
                                  [7, 0, 0, 0, 3, 3, 0], [1] * 100])
 def test_rle_roundtrip(seq):
-    ct = ColorTranslator()
-    assert ct.rle_decode(ct.rle_encode(seq)) == seq
+    assert jpeg.rle_decode(jpeg.rle_encode(seq)) == seq
 
 
 def test_rle_groups_runs():
-    assert ColorTranslator().rle_encode([0, 0, 0, 4, 4]) == [(0, 3), (4, 2)]
+    assert jpeg.rle_encode([0, 0, 0, 4, 4]) == [(0, 3), (4, 2)]
 
 
 # ---- DCTCodec

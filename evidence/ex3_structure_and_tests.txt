@@ -1,0 +1,27 @@
+$ tree (git ls-files)
+.gitignore
+AI_REVIEW.md
+Dockerfile
+README.md
+app/__init__.py
+app/main.py
+ffmpeg/Dockerfile
+images/test_image.png
+requirements-dev.txt
+requirements.txt
+scripts/s1_report.py
+services/__init__.py
+services/battle.py
+services/color.py
+services/dwt.py
+services/ffmpeg_runner.py
+services/jpeg.py
+services/metrics.py
+setup.cfg
+tests/__init__.py
+tests/conftest.py
+tests/test_s1.py
+
+$ pytest -q tests
+..........................                                               [100%]
+26 passed in 0.36s
