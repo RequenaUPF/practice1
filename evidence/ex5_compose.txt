@@ -1,15 +1,16 @@
 $ docker compose up -d --build
 $ docker compose ps
-NAME                 SERVICE   STATUS         PORTS
-practice1-api-1      api       Up 9 seconds   0.0.0.0:8000->8000/tcp
-practice1-ffmpeg-1   ffmpeg    Up 9 seconds   
+NAME                 SERVICE   STATUS                   PORTS
+practice1-api-1      api       Up 4 minutes (healthy)   0.0.0.0:8000->8000/tcp
+practice1-ffmpeg-1   ffmpeg    Up 4 minutes             
+practice1-ffmpeg-2   ffmpeg    Up 4 minutes             
 
 $ docker compose exec api sh -c "command -v ffmpeg || echo no ffmpeg in the api container"
 no ffmpeg in the api container
 
 $ curl -s -X POST localhost:8000/image/chroma -F file=@images/test_image.png -F scheme=4:2:0 -D - -o out.png
 HTTP/1.1 200 OK
-date: Sun, 29 Nov 2026 10:07:35 GMT
+date: Sun, 29 Nov 2026 10:35:57 GMT
 server: uvicorn
 x-chroma-scheme: 4:2:0
 x-ffv1-bytes: 74399
@@ -18,3 +19,4 @@ content-type: image/png
 
 $ docker compose logs ffmpeg
 ffmpeg-1  | ffmpeg worker watching /data/jobs
+ffmpeg-2  | ffmpeg worker watching /data/jobs

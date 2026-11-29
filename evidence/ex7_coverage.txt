@@ -1,43 +1,45 @@
 $ docker compose run --rm api pytest
  Container practice1-ffmpeg-1 Running 
- Container practice1-api-run-51dffd0f48fa Creating 
- Container practice1-api-run-51dffd0f48fa Created 
+ Container practice1-ffmpeg-2 Running 
+ Container practice1-api-run-8926d7009e44 Creating 
+ Container practice1-api-run-8926d7009e44 Created 
 ============================= test session starts ==============================
 platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
 rootdir: /code
 configfile: setup.cfg
 testpaths: tests
 plugins: anyio-4.16.0, cov-7.1.0
-collected 58 items
+collected 70 items
 
-tests/test_api.py ................................                       [ 55%]
+tests/test_api.py ................................                       [ 45%]
+tests/test_attacks.py ............                                       [ 62%]
 tests/test_s1.py ..........................                              [100%]
 
-=============================== warnings summary ===============================
-../venv/lib/python3.12/site-packages/fastapi/testclient.py:1
-    from starlette.testclient import TestClient as TestClient  # noqa
 
--- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+tests/test_attacks.py::test_bomb_is_rejected_before_decoding
+
 ================================ tests coverage ================================
 _______________ coverage: platform linux, python 3.12.3-final-0 ________________
 
 Name                        Stmts   Miss  Cover   Missing
 ---------------------------------------------------------
 app/__init__.py                 0      0   100%
-app/main.py                    10      0   100%
+app/concurrency.py             15      0   100%
+app/limits.py                  41      3    93%   24, 53-54
+app/main.py                    22      1    95%   39
 app/routes/__init__.py          0      0   100%
-app/routes/battle.py           13      0   100%
+app/routes/battle.py           14      0   100%
 app/routes/color.py            29      0   100%
-app/routes/image.py            36      0   100%
-app/routes/jpeg.py             17      0   100%
-app/uploads.py                 22      2    91%   28-29
+app/routes/image.py            44      0   100%
+app/routes/jpeg.py             20      0   100%
+app/uploads.py                 28      2    93%   38-39
 services/__init__.py            0      0   100%
 services/battle.py             40      0   100%
-services/color.py              41      5    88%   39, 54-57
+services/color.py              41      5    88%   39, 55-58
 services/dwt.py                20      6    70%   23-28
 services/ffmpeg_runner.py      49      9    82%   30-37, 51, 58
 services/jpeg.py               66      0   100%
 services/metrics.py            14      0   100%
 ---------------------------------------------------------
-TOTAL                         357     22    94%
-======================== 58 passed, 1 warning in 10.80s ========================
+TOTAL                         443     26    94%
+======================= 70 passed, 2 warnings in 16.07s ========================
