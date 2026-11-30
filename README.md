@@ -1,4 +1,254 @@
-# practice1 - JPEG as a Service
+# practice1 - JPEG as a Service + S2 MPEG-4 lab
+
+*Sistemes de Codificació d'Àudio i Vídeo* (UPF, 2026). One repo that grows lab by lab:
+S1 (mini-JPEG) -> P1 (the same code behind a FastAPI API in two Docker containers) -> **S2
+(MPEG-4 lab: new `/video/*` endpoints on Big Buck Bunny)**. The S2 part comes first below; the
+P1 README follows unchanged after it ([jump to P1](#p1---jpeg-as-a-service)).
+
+# S2 - MPEG-4 lab: containers, GOP, motion vectors, AI agents
+
+The mission: take an MP4 apart. Ten exercises, each one a new endpoint (or an AI experiment),
+built by an AI coding agent (Claude Code) on this repo and reviewed; the agent log of every
+exercise and how it was verified are in [`PROMPTS.md`](PROMPTS.md). Context for agents:
+[`AI_CONTEXT.md`](AI_CONTEXT.md).
+
+## Run it with Big Buck Bunny
+
+```bash
+git clone https://github.com/RequenaUPF/practice1.git && cd practice1
+# Big Buck Bunny is NOT in git (.gitignore). Download it from the official site
+# (https://peach.blender.org/download/ -> https://download.blender.org/demo/movies/BBB/),
+# unzip bbb_sunflower_1080p_30fps_normal.mp4.zip and put the .mp4 in videos/
+docker compose up --build             # API on http://localhost:8000/docs
+docker compose run --rm api pytest    # 108 tests through the FFmpeg container
+```
+
+`videos/` is mounted read-only at `/videos` in both containers, so every video in it can be
+used by name (`-F source=...`) instead of uploading it. Any endpoint also accepts an upload
+(`-F file=@my.mp4`, up to 200 MB) and `start` / `duration` (seconds) to work on a part.
+Save an output into `videos/` and it becomes a `source` too: that is how
+`bbb_20s_4tracks.mp4` (ex 5) is reused by the other exercises.
+
+Architecture: the same as P1 (diagram below). New in S2: the job file's first line chooses
+`ffmpeg` or `ffprobe` (and nothing else, anything else gets exit 127), ffprobe's JSON comes back
+in `<id>.out`, video jobs can take up to 600 s, and the request folder is deleted after the
+response file has been sent.
+
+## S2 endpoints
+
+| Ex | Method + path | In (besides `source` or `file`, `start`, `duration`) | Out |
+|---|---|---|---|
+| - | GET `/video/library` | - | videos in `videos/` |
+| 2 | POST `/video/resolution` | `width`, `height` (-1 = keep aspect), `algorithm`, `crf` | MP4 H.264+AAC, header `X-Resolution` |
+| 3 | POST `/video/chroma` | `scheme` 4:4:4 / 4:2:2 / 4:2:0, `crf` | MP4, header `X-Bytes` |
+| 3 | POST `/video/chroma/compare` | `crf`, `duration` (default 10 s) | JSON: sizes of the 3 schemes, 2 ways |
+| 4 | POST `/video/info` | - | JSON: codec, profile, level, bitrate, fps, pix_fmt, duration... |
+| 5 | POST `/video/bbb-container` | `duration` (20), `aac_bitrate`, `mp3_bitrate`, `ac3_bitrate` | MP4 with 4 tracks, headers `X-Track-Count`, `X-Tracks` |
+| 6 | POST `/video/tracks` | - | JSON: number of tracks, type and codec of each |
+| 7 | POST `/video/motion-vectors` | `show_blocks` | MP4 with macroblocks + motion vectors drawn |
+| 8 | POST `/video/yuv-histogram` | `layout` side / only, `height` | MP4 with the Y, U, V histograms |
+| 9 | POST `/video/gop` | `gop` (-g), `bframes` (-bf), `scenecut`, `crf`, `max_frames` | JSON: I/P/B sequence, size of every frame, stats, GOP lengths |
+| 9 | POST `/video/gop/chart` | same | PNG bar chart of the frame sizes |
+
+```bash
+B=bbb_sunflower_1080p_30fps_normal.mp4
+curl http://localhost:8000/video/library
+curl -X POST localhost:8000/video/bbb-container -F source=$B -o videos/bbb_20s_4tracks.mp4  # ex 5 first
+curl -X POST localhost:8000/video/resolution -F source=bbb_20s_4tracks.mp4 -F width=640 -o bbb_640.mp4
+curl -X POST localhost:8000/video/chroma -F source=bbb_20s_4tracks.mp4 -F scheme=4:2:2 -D - -o c422.mp4
+curl -X POST localhost:8000/video/chroma/compare -F source=bbb_20s_4tracks.mp4
+curl -X POST localhost:8000/video/info -F source=$B
+curl -X POST localhost:8000/video/tracks -F file=@videos/bbb_20s_4tracks.mp4
+curl -X POST localhost:8000/video/motion-vectors -F source=$B -F start=74 -F duration=3 -o mv.mp4
+curl -X POST localhost:8000/video/yuv-histogram -F source=bbb_20s_4tracks.mp4 -o hist.mp4
+curl -X POST localhost:8000/video/gop -F source=bbb_20s_4tracks.mp4 -F gop=12 -F bframes=2 -F scenecut=false
+curl -X POST localhost:8000/video/gop/chart -F source=bbb_20s_4tracks.mp4 -F gop=12 -F bframes=2 -o gop.png
+```
+
+Errors: 400 (no input / both inputs / not a video), 404 (unknown `source`), 413 (upload over
+200 MB, video over 3840x2160 or 15 min), 422 (bad parameter, odd size for H.264, motion
+vectors on a codec without them, ffmpeg failed), 503 (busy), 504 (timeout).
+
+All the evidence below was produced on the real BBB (`bbb_sunflower_1080p_30fps_normal.mp4`:
+H.264 High 1080p30, MP3 stereo 160k + AC3 5.1, 10:34) with the API running as in compose
+(uvicorn + `FFMPEG_MODE=volume` + 2 `worker.sh`). Big Buck Bunny (c) Blender Foundation,
+CC BY 3.0.
+
+## Deliverables per exercise
+
+| Ex | Deliverable | Where |
+|---|---|---|
+| 1 | `AI_CONTEXT.md` + before/after comparison | [`AI_CONTEXT.md`](AI_CONTEXT.md), [`docs/s2/ex1_context/`](docs/s2/ex1_context/README.md) |
+| 2 | endpoint + prompt | `/video/resolution`, [`evidence/s2/ex2_resolution.txt`](evidence/s2/ex2_resolution.txt), `PROMPTS.md` |
+| 3 | endpoint + prompt + size comparison | `/video/chroma`, `/video/chroma/compare`, [table below](#ex-3---chroma-subsampling-file-sizes) |
+| 4 | endpoint + example JSON | `/video/info`, [`evidence/s2/ex4_info_bbb_full.json`](evidence/s2/ex4_info_bbb_full.json) |
+| 5 | endpoint + ffprobe of the final MP4 with 4 tracks | `/video/bbb-container`, [`evidence/s2/ex5_ffprobe_4_tracks.txt`](evidence/s2/ex5_ffprobe_4_tracks.txt) |
+| 6 | endpoint tested with the ex 5 MP4 | `/video/tracks`, [`evidence/s2/ex6_tracks_bbb_20s_4tracks.json`](evidence/s2/ex6_tracks_bbb_20s_4tracks.json), tests |
+| 7 | the video + first AI command and what was wrong | `/video/motion-vectors`, [GIF](evidence/s2/ex7_mv_blocks.gif), [`ex7_first_ai_command.txt`](evidence/s2/ex7_first_ai_command.txt) |
+| 8 | endpoint + screenshot | `/video/yuv-histogram`, [screenshot](evidence/s2/ex8_yuv_histogram_bbb_75s.png) |
+| 9 | JSON or chart + own paragraph | `/video/gop`, [`evidence/s2/ex9/`](evidence/s2/ex9/), [paragraph below](#ex-9---gop-explorer) |
+| 10 | comparison table + verdict | [`docs/s2/ex10_prompt_battle/`](docs/s2/ex10_prompt_battle/README.md) |
+| Bonus | prompt golf / CI | not done |
+
+### Ex 2 - Resolution
+
+`scale` filter in the FFmpeg container, H.264 + AAC MP4. `height=-1` becomes `-2` for ffmpeg
+(even height, needed by 4:2:0); odd sizes are rejected with 422. On `bbb_20s_4tracks.mp4`:
+
+| Request | Output | Size |
+|---|---|---|
+| `width=1280` | 1280x720 | 3.2 MB |
+| `width=640 algorithm=lanczos` | 640x360 | 1.6 MB |
+| `width=320 height=240` | 320x240 (aspect not kept, on purpose) | 0.7 MB |
+| `width=160 crf=30` | 160x90 | 0.37 MB (video 13 kb/s, the 128k AAC is now most of the file) |
+| full BBB, `width=854 start=60 duration=10` | 854x480, 10 s | 0.64 MB |
+
+![resolutions](evidence/s2/ex2_resolutions_frame12s.png)
+
+### Ex 3 - Chroma subsampling: file sizes
+
+`/video/chroma/compare` on 10 s of `bbb_20s_4tracks.mp4` (1920x1080, 300 frames, CRF 23,
+[JSON](evidence/s2/ex3_chroma_compare_bbb.json)):
+
+| Scheme | Raw (8 bit, uncompressed) | H.264, x264 defaults | H.264, same chroma QP (`psy=0`) |
+|---|---|---|---|
+| 4:4:4 (High 4:4:4) | 1866 MB (3 samples/pixel) | **1.69 MB** (x264 chroma QP offset **+6**) | 2.27 MB (1.00) |
+| 4:2:2 (High 4:2:2) | 1244 MB (2) | 2.04 MB | 2.04 MB (0.90) |
+| 4:2:0 (High) | 933 MB (1.5) | 1.88 MB | 1.88 MB (0.83) |
+
+- Uncompressed, the subsampling is exactly what the theory says: 4:2:0 is half of 4:4:4.
+- Compressed, the difference is much smaller (17 %), because the chroma planes of a cartoon
+  are smooth and cost little to code; most of the bits are luma.
+- **Surprise found while testing:** with x264's defaults the 4:4:4 file is the *smallest*.
+  x264 prints `chroma_qp_offset=6` for 4:4:4 (0 for the others): it quantizes the chroma 6 QP
+  harder by itself, so "same CRF" is not "same chroma quality". With psy optimizations off the
+  offset is 0 everywhere and the order is the expected one. My first test asserted
+  `4:2:0 < 4:2:2 < 4:4:4` and failed: this is why both columns are reported.
+- BBB is already 4:2:0, so the 4:4:4 and 4:2:2 versions only contain interpolated chroma: they
+  cost more bits without adding real colour detail.
+
+### Ex 4 - Video info (excerpt, [full JSON](evidence/s2/ex4_info_bbb_full.json))
+
+```json
+{"container": "mov,mp4,m4a,3gp,3g2,mj2", "size_bytes": 276134947, "duration_s": 634.533,
+ "total_bitrate_bps": 3481058,
+ "video": {"codec": "h264", "profile": "High", "level": "4.1", "width": 1920, "height": 1080,
+           "pix_fmt": "yuv420p", "chroma_subsampling": "4:2:0", "fps": 30.0,
+           "bitrate_bps": 2998715, "nb_frames": 19036, "has_b_frames": 2, ...},
+ "audio": [{"codec": "mp3", "channels": 2, "bitrate_bps": 160000, ...},
+           {"codec": "ac3", "channels": 6, "channel_layout": "5.1(side)", "bitrate_bps": 320000, ...}]}
+```
+
+### Ex 5 - The BBB container
+
+Three ffmpeg calls: (1) cut 20 s (H.264 re-encoded so the cut is exact, first audio copied),
+(2) one call that exports the audio three ways, (3) pack the 4 tracks with stream copy.
+Final `ffprobe` ([full output](evidence/s2/ex5_ffprobe_4_tracks.txt)):
+
+```
+stream|index=0|codec_name=h264|profile=High|codec_type=video|duration=20.000000|nb_read_frames=600|disposition:default=1|tag:handler_name=H.264 video
+stream|index=1|codec_name=aac|profile=LC|codec_type=audio|channels=1|channel_layout=mono|bit_rate=124447|disposition:default=1|tag:handler_name=AAC mono 128k
+stream|index=2|codec_name=mp3|codec_type=audio|channels=2|channel_layout=stereo|bit_rate=96000|disposition:default=0|tag:handler_name=MP3 stereo 96k
+stream|index=3|codec_name=ac3|codec_type=audio|channels=2|channel_layout=stereo|bit_rate=384000|disposition:default=0|tag:handler_name=AC3 384k
+```
+
+MP3 stereo at 96 kb/s = lower than the source's 160 kb/s. Only the AAC track is `default`.
+Two bugs found on the real BBB, not on the synthetic test video (both have regression tests):
+the first cut had **602 frames** instead of 600 (BBB's video starts at 0.067 s and with `-t`
+as an *input* option the MP4 muxer duplicated the first frame; now `-t` is an output option),
+and the track names were lost (MP4 drops `title`; the name players show is `handler_name`).
+
+### Ex 6 - Track counter
+
+`/video/tracks` with the ex 5 MP4 uploaded ([JSON](evidence/s2/ex6_tracks_bbb_20s_4tracks.json)):
+`track_count: 4`, `by_type: {video: 1, audio: 3}`, tracks `h264`, `aac` (1 ch), `mp3` (2 ch),
+`ac3` (2 ch), each with bitrate, title and default flag. Tested in `tests/test_video.py`
+(`test_tracks_of_the_4_track_mp4`).
+
+### Ex 7 - Macroblocks and motion vectors
+
+`-flags2 +export_mvs -export_side_data +venc_params` (decoder options) +
+`codecview=mv=pf+bf+bb:block=1`: arrows = forward MVs of P frames and forward/backward MVs of
+B frames, grid = the 16x16 macroblocks. Most of BBB moves slowly, so most vectors are dots;
+the clip at 1:14 (the bunny stretching) shows them best. 1:1 crop of one frame:
+
+![motion vectors](evidence/s2/ex7_mv_blocks_crop_1to1.png)
+
+Animated: [`ex7_mv_blocks.gif`](evidence/s2/ex7_mv_blocks.gif) (the full MP4 is not in git;
+regenerate it with the curl above).
+
+**The first command the AI gave and what was wrong** ([run on BBB](evidence/s2/ex7_first_ai_command.txt)):
+`ffmpeg -flags2 +export_mvs -debug vis_mb_type -i in.mp4 -vf codecview=mv=pf+bf+bb out.mp4`.
+1. `-debug vis_mb_type` (the old way to colour macroblock types) was removed from FFmpeg:
+   the decoder does not open, nothing is produced.
+2. Removing it and asking codecview for the blocks (`block=1`) runs with exit code 0 and **no
+   warning**, but draws **no grid**: the H.264 decoder only exports the per-macroblock data with
+   `-export_side_data +venc_params`. Measured: 8 386 pixels changed by the overlay without it
+   (only arrows), 325 689 with it. A test now checks that the grid is really drawn.
+
+### Ex 8 - YUV histogram
+
+ffmpeg `histogram` filter (`display_mode=stack`, the three components), after `format=yuv420p`
+so the graphs are always Y, U, V (with an RGB input they would be R, G, B). Next to the video:
+
+![yuv histogram](evidence/s2/ex8_yuv_histogram_bbb_75s.png)
+
+Top: Y (brightness, two groups: the green grass and the bright sky/bunny). Middle and bottom:
+U and V, narrow peaks near the centre (128): the colours of BBB are not very saturated.
+
+### Ex 9 - GOP explorer
+
+`/video/gop` returns the frame types in display order and the size of every frame (ffprobe
+`pict_type` and `pkt_size`), stats per type and GOP lengths; `gop`/`bframes` re-encode first.
+`scripts/gop_experiment.py` encoded `bbb_20s_4tracks.mp4` (600 frames, CRF 23) with 7
+settings ([table](evidence/s2/ex9/gop_table.md), [JSON](evidence/s2/ex9/gop_results.json),
+one chart each in [`evidence/s2/ex9/`](evidence/s2/ex9/)):
+
+| -g | -bf | scenecut | file | I | P | B | mean I | mean P | mean B | max B in a row | first frames |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 250 | 3 | yes | 6.23 MB | 5 | 178 | 417 | 160.7 KB | 24.3 KB | 2.6 KB | 3 | `IBPIBPPBBBPBBBPBBBP...` |
+| 250 | 3 | no | 6.23 MB | 3 | 177 | 420 | 160.0 KB | 26.2 KB | 2.7 KB | 3 | `IBBPBPPBBBPBBBPBBBP...` |
+| 12 | 2 | no | 14.09 MB | 50 | 211 | 339 | 190.8 KB | 17.7 KB | 2.4 KB | 2 | `IBBPBPPBBPBPIBBPBBP...` |
+| 30 | 0 | no | 11.77 MB | 20 | 580 | 0 | 174.0 KB | 14.3 KB | - | 0 | `IPPPPPPPPPPPPPPPPPP...` |
+| 30 | 3 | no | 8.83 MB | 20 | 177 | 403 | 186.3 KB | 22.7 KB | 2.7 KB | 3 | `IBBPBPPBBBPBBBPBBBP...` |
+| 60 | 8 | no | 6.63 MB | 10 | 138 | 452 | 176.4 KB | 25.6 KB | 3.0 KB | 8 | `IBBPBPPBBBPBBBBPBBB...` |
+| 1 | 0 | no | 45.54 MB | 600 | 0 | 0 | 75.9 KB | - | - | 0 | `IIIIIIIIIIIIIIIIIII...` |
+
+The original BBB file (not re-encoded, 19 036 frames,
+[summary](evidence/s2/ex9/gop_endpoint_bbb_original_summary.json)): 149 I, 5 952 P,
+12 935 B, mean I 247 KB, P 25 KB, B 4 KB, up to 16 B frames in a row, GOPs of up to 250
+frames with extra I frames at scene cuts.
+
+![gop chart](evidence/s2/ex9/gop_endpoint_chart_g12_bf2.png)
+
+**What I see** (written by Marc, without AI, as the statement asks):
+
+> _TODO (Marc): one paragraph explaining the table and the chart, in your own words._
+
+### Ex 10 - Prompt battle
+
+Same prompt to Claude and Gemini for the track counter. Both pass all 7 acceptance tests
+(also through the FFmpeg worker), but Gemini's version lets an uploaded `.m3u8` make ffprobe
+read a file outside the request folder and blocks the event loop (4 requests: 4.27 s vs
+1.16 s). Claude's rejects AC3 files. Verdict and full table:
+[`docs/s2/ex10_prompt_battle/README.md`](docs/s2/ex10_prompt_battle/README.md).
+
+### Notes and limitations (S2)
+
+* The evidence was produced in a Linux sandbox **without Docker Hub access**, so the
+  compose stack itself was not rebuilt there: the API ran with uvicorn in `FFMPEG_MODE=volume`
+  with two real `ffmpeg/worker.sh` processes sharing the job folder, which is exactly what the
+  containers do (same code, same protocol, ffmpeg 6.1.1 = the version of the Ubuntu 24.04
+  image). `docker compose up --build` and `docker compose run --rm api pytest` should be run
+  once on a machine with Docker before trusting this note.
+* Tests: 108 (S1 + P1 + 38 for S2), coverage 94 %, `pycodestyle` clean. Video tests use a 4 s
+  synthetic video, so they run in seconds and need no BBB.
+* No video is committed (`.gitignore`): outputs are regenerated with the curls above.
+* Bonus (prompt golf, CI): not done.
+
+---
+
+# P1 - JPEG as a Service
 
 P1 of *Sistemes de Codificació d'Àudio i Vídeo* (UPF, 2026). It is the next chapter of the S1
 repo ([s1-build-your-own-jpeg](https://github.com/RequenaUPF/s1-build-your-own-jpeg)): the same

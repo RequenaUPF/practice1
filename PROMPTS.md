@@ -1,5 +1,192 @@
 # PROMPTS.md
 
+S2 first (AI policy: **AI coding agents, deliver the agent logs**), then P1 unchanged
+([jump to P1](#p1---prompts-and-fixes)).
+
+# S2 - MPEG-4 lab: agent log
+
+## How S2 was made
+
+**Agent:** Claude Code (Claude Opus 5.5) working as a coding agent on this repo, in a Linux
+sandbox (Python 3.13, ffmpeg 6.1.1, no Docker Hub access), on 2026-11-30. It could also use
+Marc's Chrome (to read the statement on Aula Global, download BBB and use Gemini) and Marc's
+local folder `Video/Labs/Lab3`.
+
+**Marc's prompts** (Catalan, verbatim):
+
+> "obri l'aula global el link donat i analitza els materials que donen per fer este lab. Vull
+> que treballis a la carpeta local que t'he donat. Fes tot el que te demana. Dis-me si
+> necessites algo de mi. Quan acabis, entrega el lab (un cop estigui tot fet)"
+>
+> (after the agent could not open the slides) the slides link + "make no errors"
+
+**Decisions the agent asked Marc** (multiple choice, his answers):
+1. BBB download (blender.org was blocked from the sandbox): *"Download it in Chrome"*.
+2. Ex 9 paragraph must be written without AI: *"Wait for my paragraph"* before submitting.
+3. Second AI for ex 10: *"Use Gemini in Chrome"* (and later: accept Gemini's first-use notice).
+
+**How the agent worked**: read the 19 slides; extended the P1 repo instead of starting a new
+one (statement: "keep building on your P1 repo"); built the shared infrastructure first, then
+one endpoint per exercise, each with tests on a synthetic video, one commit per exercise
+(each intermediate commit passes its own tests); then ran everything on the real BBB through
+the FFmpeg worker protocol and fixed what the real file revealed. For ex 1 and ex 10 it started
+fresh sub-agents (no memory of this work) so the experiments were not biased by its own context.
+
+**Verification used everywhere** (lesson from P1 ex 7: coverage is not correctness): tests
+check the *output* with ffprobe or pixel differences, not only the status code; everything
+also passes with `FFMPEG_MODE=volume` and two real `ffmpeg/worker.sh`; `pycodestyle` clean;
+final numbers in the README come from the evidence files in `evidence/s2/`.
+
+**Review by Marc** (statement: "you review everything"): _pending - tick when done._
+- [ ] read the diff of each S2 commit
+- [ ] `docker compose up --build` + `docker compose run --rm api pytest` on his machine
+- [ ] try 3 endpoints from `/docs`
+- [ ] write the ex 9 paragraph
+
+---
+
+## S2 infra (before the exercises)
+
+- **Instruction executed:** "All S2 endpoints need: ffprobe through the FFmpeg container (the
+  API image has no ffmpeg), a video input that can be an upload or the BBB stored on the
+  server (350 MB is too big to upload each time), larger limits, and no videos in git."
+- **Agent log:**
+  1. `services/ffmpeg_runner.py`: `ffprobe()` next to `ffmpeg()`; job file's first line = the
+     program; stdout returned via `<id>.out`.
+  2. `ffmpeg/worker.sh`: `case` on the program, only `ffmpeg`/`ffprobe` (anything else -> 127,
+     so a job file can never run an arbitrary command).
+  3. `app/videos.py`: `get_video()` (upload streamed to disk in 1 MB chunks, or a safe name in
+     `videos/`, then checked with ffprobe: max 3840x2160 and 15 min), `send_file()` deletes the
+     request folder after sending.
+  4. `app/limits.py`: 200 MB for `/video/*`. `compose.yaml`: `./videos:/videos:ro` in both
+     containers, `JOB_TIMEOUT: 600`. `.gitignore`: every video/audio format.
+- **Verification:** `test_worker_only_runs_ffmpeg_and_ffprobe` (a job `rm -rf /` -> exit 127),
+  full suite with 2 real workers: 106 passed, no job or work folder left behind.
+
+## Ex 1 - Give the AI some context
+
+- **Instruction executed:** "Write AI_CONTEXT.md for this repo: architecture, conventions, how
+  FFmpeg is called, how to test. Then give a fresh agent the same task with and without it."
+- **Agent log:** wrote `AI_CONTEXT.md` (+ `CLAUDE.md`, `AGENTS.md` pointing to it); made two
+  clean copies of the repo, one without the file; launched two fresh Claude Code sub-agents at
+  the same time with the same task ("Add an endpoint that returns a thumbnail (PNG image) of a
+  video at a given time. Make it work and test it."). Full prompts and logs:
+  [`docs/s2/ex1_context/`](docs/s2/ex1_context/README.md).
+- **Result:** almost the same code (the repo is its own example); with the file the agent also
+  did README, curl and `PROMPTS.md` and broke nothing (173 s vs 215 s), but it labelled its
+  feature "Ex 1" because of the file's first line.
+- **Fix:** first line of `AI_CONTEXT.md` rewritten. The thumbnail endpoints were not merged.
+- **Verification:** re-ran both agents' work with `FFMPEG_MODE=volume` + 2 workers (45 and 46
+  passed), `pycodestyle` clean.
+
+## Ex 2 - Resolution
+
+- **Instruction executed:** "POST /video/resolution: width, height (-1 keeps aspect), scaling
+  algorithm, CRF, optional start/duration; H.264 + AAC MP4; reject odd sizes."
+- **Agent log:** `scale=W:-2` instead of `-1` (an odd height breaks 4:2:0 H.264); `-map 0:a:0?`
+  so videos without audio work; AAC re-encode so any input audio fits in MP4.
+- **Verification:** tests probe the output (160x120, H.264, AAC, 4 s; trim 2 s); odd width /
+  height 0 / 99999 -> 422. On BBB: 1280x720, 640x360, 320x240, 160x90, 854x480
+  ([`evidence/s2/ex2_resolution.txt`](evidence/s2/ex2_resolution.txt)).
+
+## Ex 3 - Chroma subsampling
+
+- **Instruction executed:** "POST /video/chroma (scheme -> yuv444p/yuv422p/yuv420p with libx264)
+  and POST /video/chroma/compare (same clip, 3 schemes, same CRF, sizes)."
+- **Agent log / problem:** the agent's first test asserted 4:2:0 < 4:2:2 < 4:4:4 at the same
+  CRF. **It failed**: 4:4:4 was the smallest. Investigated by reading x264's settings line:
+  `chroma_qp_offset=6` for 4:4:4, 0 for the others (x264 quantizes 4:4:4 chroma harder by
+  itself). With `psy=0` the offset is 0 everywhere and the order is the expected one.
+- **Fix:** the compare endpoint reports both runs and the offset x264 really used; the test
+  checks both. Same pattern on BBB (1.69 / 2.04 / 1.88 MB vs 2.27 / 2.04 / 1.88 MB).
+- **Verification:** raw sizes exactly 3 : 2 : 1.5; profiles High 4:4:4 Predictive / High 4:2:2 /
+  High read back with ffprobe.
+
+## Ex 4 - Video info
+
+- **Instruction executed:** "POST /video/info: ffprobe JSON -> codec, profile, level, bitrate,
+  fps, pix_fmt, duration, resolution, frames, audio streams."
+- **Agent log:** level converted to the human form (ffprobe says 41 for H.264 level 4.1, 120 for
+  HEVC 4.0); fps from the fraction (`30000/1001` -> 29.97).
+- **Verification:** test against the known synthetic video (320x240, 25 fps, 100 frames,
+  High, 2 B frames); BBB: [`evidence/s2/ex4_info_bbb_full.json`](evidence/s2/ex4_info_bbb_full.json).
+
+## Ex 5 - The BBB container
+
+- **Instruction executed:** "POST /video/bbb-container: cut 20 s, export audio as AAC mono, MP3
+  stereo at a lower bitrate and AC3, pack video + 3 audio in one MP4 with ffmpeg."
+- **Agent log:** 3 ffmpeg calls (cut with re-encode; the 3 audio exports in one call; pack with
+  `-c copy`, AAC as the only default track).
+- **Problems found only on the real BBB:**
+  1. The "20 s" cut had **602 frames**. BBB's video starts at 0.067 s; with `-t` as an *input*
+     option the MP4 muxer (constant frame rate) duplicated the first frame to fill the gap.
+     Reproduced with a synthetic video starting at 0.08 s (52 frames instead of 50), fixed by
+     making `-t` an output option for every endpoint (`input_args`), regression test that fails
+     with the old code.
+  2. The track titles were not in the file: the MP4 muxer drops `title`; players show the
+     `handler_name`. Fixed and tested.
+- **Verification:** [`evidence/s2/ex5_ffprobe_4_tracks.txt`](evidence/s2/ex5_ffprobe_4_tracks.txt):
+  4 tracks, 600 video frames, 20.000 s, AAC mono 124 kb/s, MP3 stereo 96 kb/s, AC3 384 kb/s.
+
+## Ex 6 - Track counter
+
+- **Instruction executed:** "POST /video/tracks: number of tracks and type + codec of each (in
+  MP4 every stream is a `trak`)."
+- **Verification:** `test_tracks_of_the_4_track_mp4` uploads the ex 5 output and checks
+  `[(video, h264), (audio, aac), (audio, mp3), (audio, ac3)]`; BBB:
+  [`evidence/s2/ex6_tracks_bbb_20s_4tracks.json`](evidence/s2/ex6_tracks_bbb_20s_4tracks.json).
+
+## Ex 7 - Macroblocks and motion vectors
+
+- **First command the AI gave:**
+  `ffmpeg -flags2 +export_mvs -debug vis_mb_type -i in.mp4 -vf codecview=mv=pf+bf+bb out.mp4`
+- **What was wrong:** (1) `-debug vis_mb_type` no longer exists in FFmpeg: "Error setting option
+  debug to value vis_mb_type", nothing produced. (2) The next try, `codecview=...:block=1`
+  without `-export_side_data +venc_params`, exits with 0 and no warning but draws **no blocks**
+  (measured: 8 386 changed pixels = arrows only, vs 325 689 with the grid). Log:
+  [`evidence/s2/ex7_first_ai_command.txt`](evidence/s2/ex7_first_ai_command.txt).
+- **Final:** `-flags2 +export_mvs -export_side_data +venc_params` before `-i`,
+  `codecview=mv=pf+bf+bb:block=1`; 422 for codecs whose decoder has no MVs.
+- **Verification:** test compares frames pixel by pixel: arrows drawn, and the grid adds more
+  than 2000 changed pixels (it would have caught the silent failure); visual check of a 1:1
+  crop of BBB at 1:14 ([PNG](evidence/s2/ex7_mv_blocks_crop_1to1.png),
+  [GIF](evidence/s2/ex7_mv_blocks.gif)).
+
+## Ex 8 - YUV histogram
+
+- **Instruction executed:** "POST /video/yuv-histogram with ffmpeg's histogram filter; video and
+  histograms side by side, or histograms only."
+- **Agent log:** `format=yuv420p` before the filter so the graphs are always Y, U, V (an RGB
+  input would draw R, G, B); histogram scaled to the video height and `hstack`.
+- **Verification:** tests check the output size (video width + histogram width); screenshot on
+  BBB ([`evidence/s2/ex8_yuv_histogram_bbb_75s.png`](evidence/s2/ex8_yuv_histogram_bbb_75s.png)).
+
+## Ex 9 - GOP explorer
+
+- **Instruction executed:** "POST /video/gop: frame types (I/P/B) and size of each frame
+  (ffprobe pict_type + pkt_size), stats, GOP lengths; optional re-encode with -g/-bf;
+  /video/gop/chart as PNG; a script that compares several -g/-bf on BBB."
+- **Agent log:** chart drawn with Pillow (no matplotlib in the image); `scenecut` option because
+  with it x264 adds I frames at scene cuts and the GOPs are not regular.
+- **Verification:** with `-g 10 -bf 0 -sc_threshold 0` the test expects exactly
+  `gop_lengths == [10] * 10` and no B; BBB results in `evidence/s2/ex9/`.
+- **Paragraph:** written by Marc without AI (README, ex 9). _Pending._
+
+## Ex 10 - Prompt battle
+
+- **Prompt:** [`docs/s2/ex10_prompt_battle/prompt.md`](docs/s2/ex10_prompt_battle/prompt.md),
+  same text to Claude (fresh agent, chat answer without tools) and Gemini (Marc's UPF account,
+  in Chrome; the first attempt failed with "something went wrong", the second worked).
+- **Agent log:** acceptance tests written from the prompt before reading the answers; both
+  answers pasted unchanged into clean repo copies; then extra checks after reading the code
+  (formats, playlist trick, event loop).
+- **Result and verdict:** [`docs/s2/ex10_prompt_battle/README.md`](docs/s2/ex10_prompt_battle/README.md).
+  The playlist finding was turned into a regression test for our own endpoints.
+
+---
+
+# P1 - prompts and fixes
+
 AI policy of P1: AI-assisted; deliver the prompts and what had to be fixed by hand.
 
 ## How this practice was made
