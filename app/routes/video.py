@@ -76,3 +76,27 @@ def _duration(default=None):
 def library():
     """Videos available in the server's video folder (use their names as `source`)."""
     return {"videos": list_videos()}
+
+
+# ------------------------------------------------------------------ ex 2
+@router.post("/resolution", response_class=Response, responses=MP4)
+async def resolution(file: UploadFile | None = _file(), source: str | None = _source(),
+                     width: int = Form(..., ge=16, le=3840),
+                     height: int = Form(-1, ge=-1, le=2160,
+                                        description="-1 keeps the aspect ratio"),
+                     algorithm: Algorithm = Form(Algorithm.bicubic),
+                     crf: int = Form(23, ge=0, le=51),
+                     start: float = _start(), duration: float | None = _duration()):
+    """Ex 2: change the resolution (ffmpeg `scale`). Returns an MP4 (H.264 + AAC)."""
+    _check_even("width", width)
+    _check_even("height", height)
+    if height == 0:
+        raise HTTPException(422, "height must be -1 or > 0")
+    with output_dir() as d:
+        src = await get_video(d, file, source)
+        out = d / ("resized_%dx%s.mp4" % (width, height if height > 0 else "auto"))
+        await heavy(video.change_resolution, src, out, width, height, algorithm.value, crf,
+                    start, duration)
+        info = video.video_info(await heavy(video.probe, out))["video"]
+    size = "%dx%d" % (info["width"], info["height"])
+    return send_file(out, d, headers={"X-Resolution": size})

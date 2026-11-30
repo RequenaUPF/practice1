@@ -80,3 +80,30 @@ def test_worker_only_runs_ffmpeg_and_ffprobe(tmp_path):
     assert (jobs / "a.rc").read_text().strip() == "127"
     assert (jobs / "b.rc").read_text().strip() == "0"
     assert "ffprobe version" in (jobs / "b.out").read_text()
+
+
+# ---------------------------------------------------------------- ex 2 resolution
+def test_resolution_keeps_aspect(sample, tmp_path):
+    r = client.post("/video/resolution", files=up(sample), data={"width": 160})
+    assert r.status_code == 200, r.text
+    assert r.headers["x-resolution"] == "160x120"
+    info = video.video_info(probe_bytes(r.content, tmp_path))
+    assert (info["video"]["width"], info["video"]["height"]) == (160, 120)
+    assert info["video"]["codec"] == "h264"
+    assert info["audio"][0]["codec"] == "aac"
+    assert abs(info["duration_s"] - 4) < 0.2
+
+
+def test_resolution_trim(library, tmp_path):
+    r = client.post("/video/resolution", data={"source": "sample.mp4", "width": 64,
+                                               "height": 64, "start": 1, "duration": 2})
+    info = video.video_info(probe_bytes(r.content, tmp_path))
+    assert (info["video"]["width"], info["video"]["height"]) == (64, 64)
+    assert abs(info["duration_s"] - 2) < 0.2
+
+
+@pytest.mark.parametrize("data", [{"width": 161}, {"width": 160, "height": 121},
+                                  {"width": 160, "height": 0}, {"width": 99999}])
+def test_resolution_rejects_bad_sizes(library, data):
+    r = client.post("/video/resolution", data={"source": "sample.mp4", **data})
+    assert r.status_code == 422

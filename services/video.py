@@ -143,3 +143,20 @@ def tracks(data):
         counts[t["type"]] = counts.get(t["type"], 0) + 1
     return {"container": data.get("format", {}).get("format_name"),
             "track_count": len(out), "by_type": counts, "tracks": out}
+
+
+# ------------------------------------------------------------------ ex 2: resolution
+def change_resolution(src, dst, width, height=-1, algorithm="bicubic", crf=23,
+                      start=0.0, duration=None):
+    """Scale the video with ffmpeg's `scale` filter, H.264 + AAC in an MP4.
+
+    height=-1 keeps the aspect ratio; we pass -2 to ffmpeg so the computed height is even
+    (4:2:0 H.264 needs even dimensions).
+    """
+    h = -2 if height in (-1, None) else height
+    ffmpeg(trim_args(start, duration) + [
+        "-i", src, "-map", "0:v:0", "-map", "0:a:0?",
+        "-vf", "scale=%d:%d:flags=%s" % (width, h, algorithm),
+        *X264, "-crf", crf, "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", dst], timeout=TIMEOUT)
+    return dst
