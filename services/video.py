@@ -160,3 +160,55 @@ def change_resolution(src, dst, width, height=-1, algorithm="bicubic", crf=23,
         *X264, "-crf", crf, "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", dst], timeout=TIMEOUT)
     return dst
+
+
+# ------------------------------------------------------------------ ex 3: chroma subsampling
+def change_chroma(src, dst, scheme, crf=23, start=0.0, duration=None, x264_params=None):
+    """Re-encode with libx264 at another chroma subsampling (4:4:4 needs the High 4:4:4
+    profile, 4:2:2 High 4:2:2; x264 picks them from the pixel format). Video only.
+
+    Returns the chroma QP offset x264 really used (it prints it in its settings line).
+    """
+    extra = ["-x264-params", x264_params] if x264_params else []
+    log = ffmpeg(trim_args(start, duration) + [
+        "-i", src, "-map", "0:v:0", *X264, "-crf", crf, *extra,
+        "-pix_fmt", CHROMA_PIX_FMTS[scheme], "-an", "-movflags", "+faststart", dst],
+        timeout=TIMEOUT)
+    m = re.search(r"chroma_qp_offset=(-?\d+)", log)
+    return int(m.group(1)) if m else None
+
+
+# Found while testing ex 3: at the same CRF the 4:4:4 file was SMALLER than the 4:2:2 one.
+# x264 prints chroma_qp_offset=6 for 4:4:4 and 0 for the others: in 4:4:4 it quantizes the
+# chroma 6 QP steps harder by itself, so "same CRF" is not "same chroma quality". With psy
+# optimizations off (psy=0) the offset is 0 for all three and the sizes follow the amount of
+# chroma. Both runs are reported.
+CHROMA_MODES = {"x264_defaults": None, "same_chroma_qp": "psy=0"}
+
+
+def compare_chroma(src, workdir, crf=23, start=0.0, duration=10.0):
+    """Ex 3: encode the same clip at 4:4:4, 4:2:2 and 4:2:0 with the same CRF and compare.
+
+    Also gives the size the clip would have uncompressed (8 bits per sample), which is what
+    the subsampling saves before any compression: 3, 2 and 1.5 samples per pixel.
+    """
+    info = video_info(probe(src))
+    w, h = info["video"]["width"], info["video"]["height"]
+    out = {"width": w, "height": h, "crf": crf, "start_s": start, "duration_s": duration}
+    for mode, params in CHROMA_MODES.items():
+        results = {}
+        for scheme in CHROMA_PIX_FMTS:
+            f = Path(workdir) / ("chroma_%s_%s.mp4" % (mode, scheme.replace(":", "")))
+            offset = change_chroma(src, f, scheme, crf, start, duration, params)
+            encoded = video_info(probe(f))["video"]
+            results[scheme] = {"pix_fmt": encoded["pix_fmt"], "profile": encoded["profile"],
+                               "x264_chroma_qp_offset": offset,
+                               "frames": encoded["nb_frames"], "bytes": f.stat().st_size,
+                               "raw_bytes": int(w * h * SAMPLES_PER_PIXEL[scheme]
+                                                * (encoded["nb_frames"] or 0))}
+            f.unlink()
+        ref = results["4:4:4"]["bytes"]
+        for r in results.values():
+            r["vs_444"] = round(r["bytes"] / ref, 3)
+        out[mode] = {"x264_params": params, "results": results}
+    return out

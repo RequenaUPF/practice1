@@ -100,3 +100,29 @@ async def resolution(file: UploadFile | None = _file(), source: str | None = _so
         info = video.video_info(await heavy(video.probe, out))["video"]
     size = "%dx%d" % (info["width"], info["height"])
     return send_file(out, d, headers={"X-Resolution": size})
+
+
+# ------------------------------------------------------------------ ex 3
+@router.post("/chroma", response_class=Response, responses=MP4)
+async def chroma(file: UploadFile | None = _file(), source: str | None = _source(),
+                 scheme: Chroma = Form(Chroma.s420), crf: int = Form(23, ge=0, le=51),
+                 start: float = _start(), duration: float | None = _duration()):
+    """Ex 3: re-encode the video (H.264) with another chroma subsampling. Video only.
+
+    Header `X-Bytes`: size of the result."""
+    with output_dir() as d:
+        src = await get_video(d, file, source)
+        out = d / ("chroma_%s.mp4" % scheme.value.replace(":", ""))
+        await heavy(video.change_chroma, src, out, scheme.value, crf, start, duration)
+    return send_file(out, d, headers={"X-Chroma-Scheme": scheme.value,
+                                      "X-Bytes": str(out.stat().st_size)})
+
+
+@router.post("/chroma/compare")
+async def chroma_compare(file: UploadFile | None = _file(), source: str | None = _source(),
+                         crf: int = Form(23, ge=0, le=51), start: float = _start(),
+                         duration: float = Form(10.0, gt=0, le=60)):
+    """Ex 3: encode the same clip at 4:4:4, 4:2:2 and 4:2:0 (same CRF) and compare sizes."""
+    with job_dir() as d:
+        src = await get_video(d, file, source)
+        return await heavy(video.compare_chroma, src, d, crf, start, duration)

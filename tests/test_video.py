@@ -107,3 +107,36 @@ def test_resolution_trim(library, tmp_path):
 def test_resolution_rejects_bad_sizes(library, data):
     r = client.post("/video/resolution", data={"source": "sample.mp4", **data})
     assert r.status_code == 422
+
+
+# ---------------------------------------------------------------- ex 3 chroma
+@pytest.mark.parametrize("scheme,pix_fmt", [("4:4:4", "yuv444p"), ("4:2:2", "yuv422p"),
+                                            ("4:2:0", "yuv420p")])
+def test_chroma_changes_pix_fmt(library, tmp_path, scheme, pix_fmt):
+    r = client.post("/video/chroma", data={"source": "sample.mp4", "scheme": scheme})
+    assert r.status_code == 200, r.text
+    assert int(r.headers["x-bytes"]) == len(r.content)
+    info = video.video_info(probe_bytes(r.content, tmp_path))
+    assert info["video"]["pix_fmt"] == pix_fmt
+    assert info["video"]["chroma_subsampling"] == scheme
+    assert info["audio"] == []
+
+
+def test_chroma_compare(library):
+    r = client.post("/video/chroma/compare", data={"source": "sample.mp4", "duration": 2})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    default = j["x264_defaults"]["results"]
+    same = j["same_chroma_qp"]["results"]
+    assert set(default) == set(same) == {"4:4:4", "4:2:2", "4:2:0"}
+    # raw (uncompressed) sizes are exactly 3 : 2 : 1.5 samples per pixel
+    raw = {k: v["raw_bytes"] for k, v in default.items()}
+    assert raw["4:4:4"] == 320 * 240 * 3 * 50
+    assert raw["4:2:2"] * 3 == raw["4:4:4"] * 2 and raw["4:2:0"] * 2 == raw["4:4:4"]
+    assert default["4:4:4"]["profile"] == "High 4:4:4 Predictive"
+    # My first version of this test asserted 4:2:0 < 4:2:2 < 4:4:4 at the same CRF and it
+    # FAILED: x264 adds +6 to the chroma QP in 4:4:4 by itself (it prints it). With the same
+    # chroma QP for the three, less chroma = fewer bytes.
+    assert default["4:4:4"]["x264_chroma_qp_offset"] == 6
+    assert {v["x264_chroma_qp_offset"] for v in same.values()} == {0}
+    assert same["4:2:0"]["bytes"] < same["4:2:2"]["bytes"] < same["4:4:4"]["bytes"]
