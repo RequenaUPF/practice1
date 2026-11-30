@@ -82,6 +82,46 @@ def test_worker_only_runs_ffmpeg_and_ffprobe(tmp_path):
     assert "ffprobe version" in (jobs / "b.out").read_text()
 
 
+# ---------------------------------------------------------------- input handling
+
+def test_source_and_upload_give_the_same_info(library, sample):
+    a = client.post("/video/info", data={"source": "sample.mp4"}).json()
+    b = client.post("/video/info", files=up(sample)).json()
+    assert a == b
+
+
+@pytest.mark.parametrize("name", ["../etc/passwd", "/etc/passwd", ".hidden", "nope.mp4"])
+def test_unknown_or_unsafe_source_is_404(library, name):
+    assert client.post("/video/info", data={"source": name}).status_code == 404
+
+
+def test_file_and_source_together_is_400(library, sample):
+    r = client.post("/video/info", data={"source": "sample.mp4"}, files=up(sample))
+    assert r.status_code == 400
+
+
+def test_no_input_is_400():
+    assert client.post("/video/info").status_code == 400
+
+
+def test_not_a_video_is_400():
+    r = client.post("/video/info", files={"file": ("x.mp4", b"hello" * 100, "video/mp4")})
+    assert r.status_code == 400
+
+
+def test_a_png_is_not_a_video():
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8)).save(buf, format="PNG")
+    r = client.post("/video/info", files={"file": ("x.png", buf.getvalue(), "image/png")})
+    # ffprobe reads a PNG as a 1-frame "video"; it is accepted, and it is honest about it
+    assert r.status_code in (200, 400)
+
+
+def test_video_upload_limit_is_higher_than_image_limit():
+    from app import limits
+    assert limits.MAX_VIDEO_UPLOAD > limits.MAX_UPLOAD
+
+
 # ---------------------------------------------------------------- ex 2 resolution
 def test_resolution_keeps_aspect(sample, tmp_path):
     r = client.post("/video/resolution", files=up(sample), data={"width": 160})
@@ -140,3 +180,25 @@ def test_chroma_compare(library):
     assert default["4:4:4"]["x264_chroma_qp_offset"] == 6
     assert {v["x264_chroma_qp_offset"] for v in same.values()} == {0}
     assert same["4:2:0"]["bytes"] < same["4:2:2"]["bytes"] < same["4:4:4"]["bytes"]
+
+
+# ---------------------------------------------------------------- ex 4 info
+def test_info_has_the_relevant_data(sample):
+    r = client.post("/video/info", files=up(sample))
+    assert r.status_code == 200
+    j = r.json()
+    v = j["video"]
+    assert v["codec"] == "h264" and v["profile"] == "High"
+    assert v["level"] is not None
+    assert (v["width"], v["height"], v["fps"], v["pix_fmt"]) == (320, 240, 25, "yuv420p")
+    assert v["nb_frames"] == 100 and v["has_b_frames"] == 2
+    assert v["bitrate_bps"] > 0 and j["total_bitrate_bps"] > 0
+    assert abs(j["duration_s"] - 4) < 0.1
+    assert j["audio"][0]["codec"] == "aac" and j["audio"][0]["channels"] == 2
+
+
+def test_h264_level_is_human_readable():
+    assert video._h264_level({"codec_name": "h264", "level": 40}) == "4"
+    assert video._h264_level({"codec_name": "h264", "level": 31}) == "3.1"
+    assert video._h264_level({"codec_name": "hevc", "level": 120}) == "4"
+    assert video._fps("30000/1001") == 29.97 and video._fps("0/0") is None

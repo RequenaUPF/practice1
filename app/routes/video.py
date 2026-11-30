@@ -126,3 +126,13 @@ async def chroma_compare(file: UploadFile | None = _file(), source: str | None =
     with job_dir() as d:
         src = await get_video(d, file, source)
         return await heavy(video.compare_chroma, src, d, crf, start, duration)
+
+
+# ------------------------------------------------------------------ ex 4
+@router.post("/info")
+async def info(file: UploadFile | None = _file(), source: str | None = _source()):
+    """Ex 4: relevant data of a video (ffprobe JSON): codec, profile/level, bitrate, fps,
+    pix_fmt, duration, resolution, audio streams..."""
+    with job_dir() as d:
+        src = await get_video(d, file, source)
+        return video.video_info(await heavy(video.probe, src))
