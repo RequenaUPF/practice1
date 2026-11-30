@@ -212,3 +212,39 @@ def compare_chroma(src, workdir, crf=23, start=0.0, duration=10.0):
             r["vs_444"] = round(r["bytes"] / ref, 3)
         out[mode] = {"x264_params": params, "results": results}
     return out
+
+
+# ------------------------------------------------------------------ ex 5: BBB container
+def bbb_container(src, workdir, start=0.0, duration=20.0, aac_bitrate="128k",
+                  mp3_bitrate="96k", ac3_bitrate="384k", crf=20):
+    """Ex 5: cut 20 s of BBB, export the audio 3 ways, and pack 1 video + 3 audio in one MP4.
+
+    Returns the dict of intermediate files and the final MP4 path.
+    1. cut:    bbb_20s.mp4  (H.264 re-encoded so the cut is exact, original audio copied)
+    2. audio:  AAC mono, MP3 stereo at a lower bitrate than the source, AC3
+    3. pack:   stream copy of the 4 tracks into bbb_20s_4tracks.mp4 (no re-encode)
+    """
+    d = Path(workdir)
+    files = {"cut": d / "bbb_20s.mp4", "aac": d / "audio_aac_mono.m4a",
+             "mp3": d / "audio_mp3_stereo.mp3", "ac3": d / "audio_ac3.ac3",
+             "final": d / "bbb_20s_4tracks.mp4"}
+    # 1. cut (first video and first audio stream of the source)
+    ffmpeg(trim_args(start, duration) + [
+        "-i", src, "-map", "0:v:0", "-map", "0:a:0", *X264, "-crf", crf,
+        "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", files["cut"]],
+        timeout=TIMEOUT)
+    # 2. the three audio exports, all from the cut, in one ffmpeg call
+    ffmpeg(["-i", files["cut"],
+            "-map", "0:a:0", "-ac", 1, "-c:a", "aac", "-b:a", aac_bitrate, files["aac"],
+            "-map", "0:a:0", "-ac", 2, "-c:a", "libmp3lame", "-b:a", mp3_bitrate, files["mp3"],
+            "-map", "0:a:0", "-c:a", "ac3", "-b:a", ac3_bitrate, files["ac3"]],
+           timeout=TIMEOUT)
+    # 3. pack: copy, no re-encode. Only the AAC track is "default" (players start with it).
+    ffmpeg(["-i", files["cut"], "-i", files["aac"], "-i", files["mp3"], "-i", files["ac3"],
+            "-map", "0:v:0", "-map", "1:a:0", "-map", "2:a:0", "-map", "3:a:0", "-c", "copy",
+            "-metadata:s:a:0", "title=AAC mono %s" % aac_bitrate,
+            "-metadata:s:a:1", "title=MP3 stereo %s" % mp3_bitrate,
+            "-metadata:s:a:2", "title=AC3 %s" % ac3_bitrate,
+            "-disposition:a:0", "default", "-disposition:a:1", "0", "-disposition:a:2", "0",
+            "-movflags", "+faststart", files["final"]], timeout=TIMEOUT)
+    return files

@@ -136,3 +136,29 @@ async def info(file: UploadFile | None = _file(), source: str | None = _source()
     with job_dir() as d:
         src = await get_video(d, file, source)
         return video.video_info(await heavy(video.probe, src))
+
+
+# ------------------------------------------------------------------ ex 5
+@router.post("/bbb-container", response_class=Response, responses=MP4)
+async def bbb_container(file: UploadFile | None = _file(),
+                        source: str | None = Form(None, description=SOURCE_DOC + ". If "
+                                                  "neither is given: " + DEFAULT_BBB),
+                        start: float = _start(),
+                        duration: float = Form(20.0, gt=0, le=60),
+                        aac_bitrate: str = Form("128k", pattern=r"^\d{2,3}k$"),
+                        mp3_bitrate: str = Form("96k", pattern=r"^\d{2,3}k$"),
+                        ac3_bitrate: str = Form("384k", pattern=r"^\d{2,3}k$")):
+    """Ex 5: cut 20 s, export the audio as AAC mono, MP3 stereo (lower bitrate) and AC3,
+    and pack the video + the 3 audio tracks in one MP4.
+
+    Header `X-Tracks`: the tracks of the result, as ffprobe sees them."""
+    if file is None and not source:
+        source = DEFAULT_BBB
+    with output_dir() as d:
+        src = await get_video(d, file, source)
+        files = await heavy(video.bbb_container, src, d, start, duration, aac_bitrate,
+                            mp3_bitrate, ac3_bitrate)
+        t = video.tracks(await heavy(video.probe, files["final"]))
+    summary = ", ".join("%s/%s" % (x["type"], x["codec"]) for x in t["tracks"])
+    return send_file(files["final"], d, headers={"X-Track-Count": str(t["track_count"]),
+                                                 "X-Tracks": summary})

@@ -202,3 +202,20 @@ def test_h264_level_is_human_readable():
     assert video._h264_level({"codec_name": "h264", "level": 31}) == "3.1"
     assert video._h264_level({"codec_name": "hevc", "level": 120}) == "4"
     assert video._fps("30000/1001") == 29.97 and video._fps("0/0") is None
+
+
+# ---------------------------------------------------------------- ex 5 container
+def test_bbb_container_has_4_tracks(library, tmp_path):
+    # no file and no source: the endpoint uses Big Buck Bunny from the video folder
+    r = client.post("/video/bbb-container", data={"duration": 2})
+    assert r.status_code == 200, r.text
+    assert r.headers["x-track-count"] == "4"
+    t = video.tracks(probe_bytes(r.content, tmp_path))
+    assert t["by_type"] == {"video": 1, "audio": 3}
+    a = [x for x in t["tracks"] if x["type"] == "audio"]
+    assert [x["codec"] for x in a] == ["aac", "mp3", "ac3"]
+    assert [x["channels"] for x in a] == [1, 2, 2]
+    assert a[1]["bitrate_bps"] < 128_000            # MP3 at a lower bitrate (96k)
+    assert [x["default"] for x in a] == [True, False, False]
+    info = video.video_info(probe_bytes(r.content, tmp_path))
+    assert abs(info["duration_s"] - 2) < 0.15
