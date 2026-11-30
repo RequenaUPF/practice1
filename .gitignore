@@ -6,3 +6,17 @@ GUIA_CODI.md
 .coverage
 htmlcov/
 data/
+# S2: NO VIDEOS IN GIT (statement). Big Buck Bunny and every output stay local.
+videos/*
+!videos/README.md
+*.mp4
+*.mov
+*.m4v
+*.mkv
+*.avi
+*.webm
+*.m4a
+*.mp3
+*.ac3
+*.aac
+*.zip

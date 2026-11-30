@@ -1,4 +1,4 @@
-# ex 5: two containers that talk through a shared volume (reviewed in ex 9).
+# P1 ex 5: two containers that talk through a shared volume (reviewed in ex 9).
 #   docker compose up --build        API on http://localhost:8000/docs
 #   docker compose run --rm api pytest
 services:
@@ -9,8 +9,10 @@ services:
     environment:
       FFMPEG_MODE: volume       # send ffmpeg work to the ffmpeg container
       DATA_DIR: /data
+      VIDEOS_DIR: /videos       # S2: server videos usable as `source=` (Big Buck Bunny)
     volumes:
       - data:/data
+      - ./videos:/videos:ro     # S2: ./videos on the host (not in git), read-only
     depends_on:
       - ffmpeg
     restart: unless-stopped
@@ -22,8 +24,11 @@ services:
   ffmpeg:
     build: ./ffmpeg
     entrypoint: ["/usr/local/bin/worker.sh"]
+    environment:
+      JOB_TIMEOUT: 600          # S2: a 1080p re-encode takes longer than an image
     volumes:
       - data:/data
+      - ./videos:/videos:ro     # same path as in the api container
     read_only: true             # it only needs to write in /data
     deploy:
       replicas: 2               # two workers share the job queue (ex 10, attack A6)
