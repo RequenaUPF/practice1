@@ -52,6 +52,14 @@ def run(src, outdir, duration=None):
             print("%-28s %8d B  I=%3d P=%3d B=%3d  %s"
                   % (name, row["file_bytes"], row["I"], row["P"], row["B"], row["first_60"]))
     (outdir / "gop_results.json").write_text(json.dumps(rows, indent=2))
+    (outdir / "gop_table.md").write_text(table(rows))
+    return rows
+
+
+def table(rows):
+    """Markdown comparison table (also usable on a saved gop_results.json)."""
+    def dash(x):
+        return "-" if x is None else x
     lines = ["| -g | -bf | scenecut | file (KB) | I | P | B | mean I (B) | mean P (B) | "
              "mean B (B) | max B in a row | GOP lengths | first 60 frames |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -60,10 +68,9 @@ def run(src, outdir, duration=None):
         gl_txt = str(gl) if len(gl) <= 6 else "%s ... (%d GOPs)" % (gl[:5], len(gl))
         lines.append("| %d | %d | %s | %.0f | %d | %d | %d | %s | %s | %s | %d | %s | `%s` |" % (
             r["gop"], r["bframes"], "yes" if r["scenecut"] else "no", r["file_bytes"] / 1000,
-            r["I"], r["P"], r["B"], r["mean_I"], r["mean_P"], r["mean_B"],
+            r["I"], r["P"], r["B"], dash(r["mean_I"]), dash(r["mean_P"]), dash(r["mean_B"]),
             r["max_consecutive_b"], gl_txt, r["first_60"]))
-    (outdir / "gop_table.md").write_text("\n".join(lines) + "\n")
-    return rows
+    return "\n".join(lines) + "\n"
 
 
 if __name__ == "__main__":
