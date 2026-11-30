@@ -24,12 +24,16 @@ CHROMA_PIX_FMTS = {"4:4:4": "yuv444p", "4:2:2": "yuv422p", "4:2:0": "yuv420p"}
 SAMPLES_PER_PIXEL = {"4:4:4": 3.0, "4:2:2": 2.0, "4:2:0": 1.5}
 
 
-def trim_args(start=0.0, duration=None):
-    """Input options to read only [start, start + duration). `-ss` before `-i` seeks fast and,
-    because we re-encode, the cut is still frame-accurate."""
-    args = []
-    if start:
-        args += ["-ss", "%.3f" % start]
+def input_args(src, start=0.0, duration=None):
+    """`-ss start -i src -t duration`: work on [start, start + duration) of the input.
+
+    `-ss` before `-i` seeks fast and, because we re-encode, the cut is still frame-accurate.
+    `-t` goes AFTER `-i` (output option): BBB's video starts at 0.067 s, and with `-t` as an
+    input option the MP4 muxer (constant frame rate) filled that gap by duplicating the
+    first frame: 602 frames for "20 s" instead of 600. As an output option it is exact.
+    """
+    args = ["-ss", "%.3f" % start] if start else []
+    args += ["-i", src]
     if duration:
         args += ["-t", "%.3f" % duration]
     return args
@@ -154,8 +158,8 @@ def change_resolution(src, dst, width, height=-1, algorithm="bicubic", crf=23,
     (4:2:0 H.264 needs even dimensions).
     """
     h = -2 if height in (-1, None) else height
-    ffmpeg(trim_args(start, duration) + [
-        "-i", src, "-map", "0:v:0", "-map", "0:a:0?",
+    ffmpeg(input_args(src, start, duration) + [
+        "-map", "0:v:0", "-map", "0:a:0?",
         "-vf", "scale=%d:%d:flags=%s" % (width, h, algorithm),
         *X264, "-crf", crf, "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", dst], timeout=TIMEOUT)
@@ -170,8 +174,8 @@ def change_chroma(src, dst, scheme, crf=23, start=0.0, duration=None, x264_param
     Returns the chroma QP offset x264 really used (it prints it in its settings line).
     """
     extra = ["-x264-params", x264_params] if x264_params else []
-    log = ffmpeg(trim_args(start, duration) + [
-        "-i", src, "-map", "0:v:0", *X264, "-crf", crf, *extra,
+    log = ffmpeg(input_args(src, start, duration) + [
+        "-map", "0:v:0", *X264, "-crf", crf, *extra,
         "-pix_fmt", CHROMA_PIX_FMTS[scheme], "-an", "-movflags", "+faststart", dst],
         timeout=TIMEOUT)
     m = re.search(r"chroma_qp_offset=(-?\d+)", log)
@@ -229,8 +233,8 @@ def bbb_container(src, workdir, start=0.0, duration=20.0, aac_bitrate="128k",
              "mp3": d / "audio_mp3_stereo.mp3", "ac3": d / "audio_ac3.ac3",
              "final": d / "bbb_20s_4tracks.mp4"}
     # 1. cut (first video and first audio stream of the source)
-    ffmpeg(trim_args(start, duration) + [
-        "-i", src, "-map", "0:v:0", "-map", "0:a:0", *X264, "-crf", crf,
+    ffmpeg(input_args(src, start, duration) + [
+        "-map", "0:v:0", "-map", "0:a:0", *X264, "-crf", crf,
         "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", files["cut"]],
         timeout=TIMEOUT)
     # 2. the three audio exports, all from the cut, in one ffmpeg call
@@ -240,11 +244,14 @@ def bbb_container(src, workdir, start=0.0, duration=20.0, aac_bitrate="128k",
             "-map", "0:a:0", "-c:a", "ac3", "-b:a", ac3_bitrate, files["ac3"]],
            timeout=TIMEOUT)
     # 3. pack: copy, no re-encode. Only the AAC track is "default" (players start with it).
+    # Track names: the MP4 muxer drops `title`; the name players show is the track's
+    # handler name (hdlr box), so that is what we set (found by reading ffprobe's output).
     ffmpeg(["-i", files["cut"], "-i", files["aac"], "-i", files["mp3"], "-i", files["ac3"],
             "-map", "0:v:0", "-map", "1:a:0", "-map", "2:a:0", "-map", "3:a:0", "-c", "copy",
-            "-metadata:s:a:0", "title=AAC mono %s" % aac_bitrate,
-            "-metadata:s:a:1", "title=MP3 stereo %s" % mp3_bitrate,
-            "-metadata:s:a:2", "title=AC3 %s" % ac3_bitrate,
+            "-metadata:s:v:0", "handler_name=H.264 video",
+            "-metadata:s:a:0", "handler_name=AAC mono %s" % aac_bitrate,
+            "-metadata:s:a:1", "handler_name=MP3 stereo %s" % mp3_bitrate,
+            "-metadata:s:a:2", "handler_name=AC3 %s" % ac3_bitrate,
             "-disposition:a:0", "default", "-disposition:a:1", "0", "-disposition:a:2", "0",
             "-movflags", "+faststart", files["final"]], timeout=TIMEOUT)
     return files
@@ -264,8 +271,8 @@ def motion_vectors(src, dst, show_blocks=True, start=0.0, duration=None, crf=18)
     """
     vf = "codecview=mv=pf+bf+bb" + (":block=1" if show_blocks else "")
     ffmpeg(["-flags2", "+export_mvs", "-export_side_data", "+venc_params"]
-           + trim_args(start, duration)
-           + ["-i", src, "-map", "0:v:0", "-vf", vf, *X264, "-crf", crf,
+           + input_args(src, start, duration)
+           + ["-map", "0:v:0", "-vf", vf, *X264, "-crf", crf,
               "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart", dst], timeout=TIMEOUT)
     return dst
 
@@ -289,8 +296,8 @@ def yuv_histogram(src, dst, layout="side", height=480, start=0.0, duration=None)
                  "[v][hh]hstack=inputs=2,format=yuv420p[out]" % (height, hist))
     else:
         graph = "[0:v]format=yuv420p,%s[out]" % hist
-    ffmpeg(trim_args(start, duration) + [
-        "-i", src, "-filter_complex", graph, "-map", "[out]", *X264, "-crf", 20,
+    ffmpeg(input_args(src, start, duration) + [
+        "-filter_complex", graph, "-map", "[out]", *X264, "-crf", 20,
         "-an", "-movflags", "+faststart", dst], timeout=TIMEOUT)
     return dst
 
@@ -304,8 +311,8 @@ def encode_gop(src, dst, gop, bframes, scenecut=True, crf=23, start=0.0, duratio
     the I frames appear exactly every `gop` frames.
     """
     extra = [] if scenecut else ["-sc_threshold", 0]
-    ffmpeg(trim_args(start, duration) + [
-        "-i", src, "-map", "0:v:0", *X264, "-crf", crf, "-g", gop, "-bf", bframes,
+    ffmpeg(input_args(src, start, duration) + [
+        "-map", "0:v:0", *X264, "-crf", crf, "-g", gop, "-bf", bframes,
         *extra, "-pix_fmt", "yuv420p", "-an", dst], timeout=TIMEOUT)
     return dst
 

@@ -22,6 +22,7 @@ VIDEOS_DIR = Path(os.environ.get("VIDEOS_DIR",
                                  Path(__file__).resolve().parents[1] / "videos"))
 # a bare file name: letters, digits, _ - . (no slashes, so no path traversal), not hidden
 SAFE_NAME = re.compile(r"^[\w][\w.\-]{0,200}$")
+NOT_VIDEOS = (".md", ".txt")             # videos/README.md is not listed
 MAX_WIDTH, MAX_HEIGHT = 3840, 2160      # 4K: enough for BBB, stops absurd inputs
 MAX_DURATION = 15 * 60                  # the full BBB is 10:34
 
@@ -30,7 +31,8 @@ def list_videos():
     if not VIDEOS_DIR.is_dir():
         return []
     return sorted(p.name for p in VIDEOS_DIR.iterdir()
-                  if p.is_file() and SAFE_NAME.match(p.name))
+                  if p.is_file() and SAFE_NAME.match(p.name)
+                  and p.suffix.lower() not in NOT_VIDEOS)
 
 
 async def get_video(workdir: Path, file: UploadFile | None, source: str | None) -> Path:

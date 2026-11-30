@@ -228,8 +228,24 @@ def test_bbb_container_has_4_tracks(library, tmp_path):
     assert [x["channels"] for x in a] == [1, 2, 2]
     assert a[1]["bitrate_bps"] < 128_000            # MP3 at a lower bitrate (96k)
     assert [x["default"] for x in a] == [True, False, False]
+    assert [x["title"] for x in a] == ["AAC mono 128k", "MP3 stereo 96k", "AC3 384k"]
     info = video.video_info(probe_bytes(r.content, tmp_path))
     assert abs(info["duration_s"] - 2) < 0.15
+
+
+def test_cut_is_exact_when_the_video_starts_late(tmp_path):
+    """Found on the real BBB: its video starts at 0.067 s. With `-t` as an input option the
+    20 s cut had 602 frames (the MP4 muxer duplicated the first one to fill the gap); with
+    `-t` as an output option it has exactly 600. Same situation here: video at 0.08 s."""
+    base, late = tmp_path / "base.mp4", tmp_path / "late.mp4"
+    ffmpeg(["-f", "lavfi", "-i", "testsrc2=size=160x120:rate=25:duration=4",
+            "-f", "lavfi", "-i", "sine=duration=4:sample_rate=48000", "-c:v", "libx264",
+            "-c:a", "aac", "-shortest", base])
+    ffmpeg(["-itsoffset", "0.08", "-i", base, "-i", base, "-map", "0:v", "-map", "1:a",
+            "-c", "copy", late])
+    files = video.bbb_container(late, tmp_path, duration=2)
+    frames = video.frame_types(files["final"])["frame_count"]
+    assert frames == 50
 
 
 # ---------------------------------------------------------------- ex 6 tracks
