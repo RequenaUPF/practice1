@@ -162,3 +162,12 @@ async def bbb_container(file: UploadFile | None = _file(),
     summary = ", ".join("%s/%s" % (x["type"], x["codec"]) for x in t["tracks"])
     return send_file(files["final"], d, headers={"X-Track-Count": str(t["track_count"]),
                                                  "X-Tracks": summary})
+
+
+# ------------------------------------------------------------------ ex 6
+@router.post("/tracks")
+async def tracks(file: UploadFile | None = _file(), source: str | None = _source()):
+    """Ex 6: how many tracks the file has, and the type and codec of each one."""
+    with job_dir() as d:
+        src = await get_video(d, file, source)
+        return video.tracks(await heavy(video.probe, src))

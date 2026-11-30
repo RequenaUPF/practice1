@@ -219,3 +219,21 @@ def test_bbb_container_has_4_tracks(library, tmp_path):
     assert [x["default"] for x in a] == [True, False, False]
     info = video.video_info(probe_bytes(r.content, tmp_path))
     assert abs(info["duration_s"] - 2) < 0.15
+
+
+# ---------------------------------------------------------------- ex 6 tracks
+def test_tracks_endpoint(sample, tmp_path):
+    r = client.post("/video/tracks", files=up(sample))
+    assert r.status_code == 200
+    j = r.json()
+    assert j["track_count"] == 2 and j["by_type"] == {"video": 1, "audio": 1}
+    assert j["tracks"][0]["codec"] == "h264" and j["tracks"][1]["codec"] == "aac"
+
+
+def test_tracks_of_the_4_track_mp4(library, tmp_path):
+    mp4 = client.post("/video/bbb-container", data={"duration": 1}).content
+    r = client.post("/video/tracks", files={"file": ("x.mp4", mp4, "video/mp4")})
+    j = r.json()
+    assert j["track_count"] == 4
+    assert [(x["type"], x["codec"]) for x in j["tracks"]] == [
+        ("video", "h264"), ("audio", "aac"), ("audio", "mp3"), ("audio", "ac3")]
