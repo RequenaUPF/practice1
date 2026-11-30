@@ -221,9 +221,13 @@ frames with extra I frames at scene cuts.
 
 ![gop chart](evidence/s2/ex9/gop_endpoint_chart_g12_bf2.png)
 
-**What I see** (written by Marc, without AI, as the statement asks):
+**What I see** (written by Marc, in Catalan, without AI writing it):
 
-> _TODO (Marc): one paragraph explaining the table and the chart, in your own words._
+> Basicament, al insertar més frames I el file va pesant més, de manera que hem d'anar alterant amb B i P per fer-ho més petit, ja que aquests pesen menys tot i que son més dificils de calcular, pero permeten reconstruir frames sense haver de guardar tot el frame sencer. Com més ptit es -g, més pesara el fitxer, ja que permetra menys distancia entre frames I, de manera que hi huran menys B
+
+_Honesty note: the text and the interpretation are Marc's, unedited. Before writing it he asked
+Claude what I/P/B frames are; Claude corrected his concepts with questions and did not give him
+the paragraph (see `PROMPTS.md`, ex 9)._
 
 ### Ex 10 - Prompt battle
 

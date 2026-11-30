@@ -41,7 +41,7 @@ final numbers in the README come from the evidence files in `evidence/s2/`.
 - [ ] read the diff of each S2 commit
 - [ ] `docker compose up --build` + `docker compose run --rm api pytest` on his machine
 - [ ] try 3 endpoints from `/docs`
-- [ ] write the ex 9 paragraph
+- [x] write the ex 9 paragraph (2026-11-30)
 
 ---
 
@@ -170,7 +170,18 @@ final numbers in the README come from the evidence files in `evidence/s2/`.
   with it x264 adds I frames at scene cuts and the GOPs are not regular.
 - **Verification:** with `-g 10 -bf 0 -sc_threshold 0` the test expects exactly
   `gop_lengths == [10] * 10` and no B; BBB results in `evidence/s2/ex9/`.
-- **Paragraph:** written by Marc without AI (README, ex 9). _Pending._
+- **Paragraph** (README, ex 9): written by Marc, pasted unedited. How it was written, honestly:
+  Marc asked the agent to write it; the agent refused (the statement requires it without AI)
+  and only explained how to read the table and the charts. Marc's first idea ("the encoder
+  gives priority to frames according to the amount of RGB colour in some blocks") was wrong,
+  so the agent corrected the concepts (YUV not RGB; I = coded alone, P = predicted from a
+  previous frame, B = from previous and next; `-g`, `-bf`, scenecut) and asked him 4
+  questions. His answers: (1) first "B is the biggest, I the smallest" -> told to read the
+  `mean` columns again -> "an I frame holds a lot of information, B rebuilds a frame from the
+  references"; (2) first "more compression when -g is smaller" -> told to read the `file`
+  column -> "the smaller -g, the more I frames and the bigger the file"; (3) `-bf 3` weighs
+  less than `-bf 0` (correct); (4) I frames are checkpoints to rebuild the rest (correct).
+  Then he wrote the paragraph himself.
 
 ## Ex 10 - Prompt battle
 
