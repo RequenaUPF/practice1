@@ -221,13 +221,18 @@ frames with extra I frames at scene cuts.
 
 ![gop chart](evidence/s2/ex9/gop_endpoint_chart_g12_bf2.png)
 
-**What I see** (written by Marc, in Catalan, without AI writing it):
+**What I see** (written by Marc, in Catalan, without AI writing it). Original, verbatim:
 
-> Basicament, al insertar més frames I el file va pesant més, de manera que hem d'anar alterant amb B i P per fer-ho més petit, ja que aquests pesen menys tot i que son més dificils de calcular, pero permeten reconstruir frames sense haver de guardar tot el frame sencer. Com més ptit es -g, més pesara el fitxer, ja que permetra menys distancia entre frames I, de manera que hi huran menys B
+> Basicament, al insertar més frames I el file va pesant més, de manera que hem d'anar alterant amb B i P per fer-ho més petit, ja que aquests pesen menys tot i que son més dificils de calcular, pero permeten reconstruir frames sense haver de guardar tot el frame sencer. Com més ptit es -g, més pesara el fitxer, ja que permetra menys distancia entre frames I, de manera que hi huran menys B. Quant més gran -bf, més B  seguits podrem usar, de manera que acabara pesant menys el fitxer. Aixo ajuda, ja que quants més B tinguem, menys pesara el fitxer. Tot i aixo, hem de continuar usant I, ja que representen checkpoints els cuals pots usar de referencia ambles B per poder fer les reconstruccions.
+
+English translation (literal, done by Claude at Marc's request; nothing added or corrected):
+
+> Basically, inserting more I frames makes the file heavier, so we have to alternate with B and P frames to make it smaller, since these weigh less even though they are harder to compute, but they allow frames to be reconstructed without having to store the whole frame. The smaller -g is, the more the file will weigh, since it allows less distance between I frames, so there will be fewer B frames. The larger -bf is, the more consecutive B frames we can use, so the file will end up weighing less. This helps, since the more B frames we have, the less the file will weigh. Even so, we have to keep using I frames, since they act as checkpoints that you can use as a reference with the B frames to do the reconstructions.
 
 _Honesty note: the text and the interpretation are Marc's, unedited. Before writing it he asked
 Claude what I/P/B frames are; Claude corrected his concepts with questions and did not give him
-the paragraph (see `PROMPTS.md`, ex 9)._
+the paragraph (see `PROMPTS.md`, ex 9). Claude only translated it into English. A first commit
+of this paragraph (d6e5a15) was cut off after the second sentence; fixed in the next commit._
 
 ### Ex 10 - Prompt battle
 

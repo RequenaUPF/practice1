@@ -182,6 +182,8 @@ final numbers in the README come from the evidence files in `evidence/s2/`.
   column -> "the smaller -g, the more I frames and the bigger the file"; (3) `-bf 3` weighs
   less than `-bf 0` (correct); (4) I frames are checkpoints to rebuild the rest (correct).
   Then he wrote the paragraph himself.
+  He wrote it in Catalan and asked the agent to translate it into English: the README keeps
+  his original verbatim and the literal translation, marked as Claude's.
 
 ## Ex 10 - Prompt battle
 
