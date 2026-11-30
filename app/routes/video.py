@@ -171,3 +171,26 @@ async def tracks(file: UploadFile | None = _file(), source: str | None = _source
     with job_dir() as d:
         src = await get_video(d, file, source)
         return video.tracks(await heavy(video.probe, src))
+
+
+# ------------------------------------------------------------------ ex 7
+MV_CODECS = ("h264", "mpeg2video", "mpeg4")
+
+
+@router.post("/motion-vectors", response_class=Response, responses=MP4)
+async def motion_vectors(file: UploadFile | None = _file(), source: str | None = _source(),
+                         show_blocks: bool = Form(True, description="draw the macroblocks"),
+                         start: float = _start(), duration: float | None = _duration()):
+    """Ex 7: video with the macroblocks and the motion vectors drawn on it (codecview).
+
+    Arrows: forward MVs of P frames, forward and backward MVs of B frames. Grid: the
+    16x16 macroblocks. The input must be H.264 (or MPEG-2 / MPEG-4 part 2)."""
+    with output_dir() as d:
+        src = await get_video(d, file, source)
+        codec = video.video_info(await heavy(video.probe, src))["video"]["codec"]
+        if codec not in MV_CODECS:
+            raise HTTPException(422, "motion vectors are exported by the %s decoders only, "
+                                     "this video is %s" % ("/".join(MV_CODECS), codec))
+        out = d / "motion_vectors.mp4"
+        await heavy(video.motion_vectors, src, out, show_blocks, start, duration)
+    return send_file(out, d)

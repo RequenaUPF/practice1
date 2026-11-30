@@ -248,3 +248,23 @@ def bbb_container(src, workdir, start=0.0, duration=20.0, aac_bitrate="128k",
             "-disposition:a:0", "default", "-disposition:a:1", "0", "-disposition:a:2", "0",
             "-movflags", "+faststart", files["final"]], timeout=TIMEOUT)
     return files
+
+
+# ------------------------------------------------------------------ ex 7: MBs and MVs
+def motion_vectors(src, dst, show_blocks=True, start=0.0, duration=None, crf=18):
+    """Draw the motion vectors (and the macroblock grid) on top of the video.
+
+    Decoder options, so they go BEFORE -i:
+      -flags2 +export_mvs                the H.264 decoder exports the MVs as side data
+      -export_side_data +venc_params     ... and the per-macroblock QP (video_enc_params);
+                                         codecview's block=1 draws the blocks from it and
+                                         silently draws nothing without it.
+    codecview mv=pf+bf+bb: forward MVs of P frames, forward and backward MVs of B frames.
+    Only works if the input is H.264 (or MPEG-2/4 part 2): the MVs come from the decoder.
+    """
+    vf = "codecview=mv=pf+bf+bb" + (":block=1" if show_blocks else "")
+    ffmpeg(["-flags2", "+export_mvs", "-export_side_data", "+venc_params"]
+           + trim_args(start, duration)
+           + ["-i", src, "-map", "0:v:0", "-vf", vf, *X264, "-crf", crf,
+              "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart", dst], timeout=TIMEOUT)
+    return dst

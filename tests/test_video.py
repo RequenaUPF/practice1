@@ -237,3 +237,36 @@ def test_tracks_of_the_4_track_mp4(library, tmp_path):
     assert j["track_count"] == 4
     assert [(x["type"], x["codec"]) for x in j["tracks"]] == [
         ("video", "h264"), ("audio", "aac"), ("audio", "mp3"), ("audio", "ac3")]
+
+
+# ---------------------------------------------------------------- ex 7 MVs and blocks
+def _frame(data, tmp_path, t=1.5, name="f"):
+    v = tmp_path / (name + ".mp4")
+    v.write_bytes(data)
+    png = tmp_path / (name + ".png")
+    ffmpeg(["-ss", t, "-i", v, "-frames:v", 1, png])
+    return Image.open(png).convert("L")
+
+
+def _diff(a, b):
+    from PIL import ImageChops
+    return sum(ImageChops.difference(a, b).histogram()[16:])     # pixels that changed > 15
+
+
+def test_motion_vectors_and_blocks_are_drawn(library, tmp_path):
+    src = _frame((library / "sample.mp4").read_bytes(), tmp_path, name="src")
+    mv = client.post("/video/motion-vectors",
+                     data={"source": "sample.mp4", "show_blocks": False})
+    both = client.post("/video/motion-vectors", data={"source": "sample.mp4"})
+    assert mv.status_code == both.status_code == 200
+    f_mv = _frame(mv.content, tmp_path, name="mv")
+    f_both = _frame(both.content, tmp_path, name="both")
+    assert _diff(src, f_mv) > 200          # arrows drawn
+    assert _diff(f_mv, f_both) > 2000      # + the 16x16 grid (the AI's first try drew nothing)
+
+
+def test_motion_vectors_need_h264(tmp_path):
+    p = tmp_path / "mjpeg.avi"
+    ffmpeg(["-f", "lavfi", "-i", "testsrc2=size=64x64:rate=5:duration=1", "-c:v", "mjpeg", p])
+    r = client.post("/video/motion-vectors", files=up(p))
+    assert r.status_code == 422
