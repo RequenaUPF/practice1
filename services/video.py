@@ -293,3 +293,79 @@ def yuv_histogram(src, dst, layout="side", height=480, start=0.0, duration=None)
         "-i", src, "-filter_complex", graph, "-map", "[out]", *X264, "-crf", 20,
         "-an", "-movflags", "+faststart", dst], timeout=TIMEOUT)
     return dst
+
+
+# ------------------------------------------------------------------ ex 9: GOP explorer
+def encode_gop(src, dst, gop, bframes, scenecut=True, crf=23, start=0.0, duration=None):
+    """Re-encode with a given GOP length (-g) and max consecutive B frames (-bf).
+
+    x264 may still decide differently: with scenecut it adds an I frame at scene changes, and
+    its adaptive B decision (b-adapt) can use fewer B frames than -bf. scenecut=False makes
+    the I frames appear exactly every `gop` frames.
+    """
+    extra = [] if scenecut else ["-sc_threshold", 0]
+    ffmpeg(trim_args(start, duration) + [
+        "-i", src, "-map", "0:v:0", *X264, "-crf", crf, "-g", gop, "-bf", bframes,
+        *extra, "-pix_fmt", "yuv420p", "-an", dst], timeout=TIMEOUT)
+    return dst
+
+
+def frame_types(src, max_frames=None):
+    """Ex 9: type (I/P/B) and size of every frame, in display order, plus a summary."""
+    entries = "frame=pict_type,pkt_size,key_frame,best_effort_timestamp_time"
+    data = ffprobe(["-select_streams", "v:0", "-show_entries", entries, src],
+                   timeout=TIMEOUT)
+    frames = [{"n": i, "type": f.get("pict_type", "?"), "bytes": int(f.get("pkt_size", 0)),
+               "key": bool(f.get("key_frame")),
+               "time_s": _num(f.get("best_effort_timestamp_time"))}
+              for i, f in enumerate(data.get("frames", []))]
+    return summarize_gop(frames, max_frames)
+
+
+def summarize_gop(frames, max_frames=None):
+    """Sequence string, stats per frame type and the length of each GOP (I to next I)."""
+    seq = "".join(f["type"] for f in frames)
+    stats = {}
+    for t in sorted(set(seq)):
+        sizes = [f["bytes"] for f in frames if f["type"] == t]
+        stats[t] = {"count": len(sizes), "total_bytes": sum(sizes),
+                    "mean_bytes": round(sum(sizes) / len(sizes)),
+                    "min_bytes": min(sizes), "max_bytes": max(sizes)}
+    i_pos = [k for k, f in enumerate(frames) if f["type"] == "I"]
+    gops = [b - a for a, b in zip(i_pos, i_pos[1:])]
+    if i_pos:
+        gops.append(len(frames) - i_pos[-1])        # the last one, up to the end
+    total = sum(f["bytes"] for f in frames)
+    return {"frame_count": len(frames), "total_bytes": total, "sequence": seq,
+            "stats_by_type": stats, "gop_lengths": gops,
+            "max_consecutive_b": max((len(run) for run in re.findall("B+", seq)), default=0),
+            "frames": frames if max_frames is None else frames[:max_frames]}
+
+
+def gop_chart(summary, dst, title="", width=1200, height=360):
+    """Bar chart of the frame sizes (I red, P green, B blue), drawn with Pillow (no
+    matplotlib in the image). Returns the PNG path."""
+    from PIL import Image, ImageDraw
+
+    colors = {"I": (220, 50, 47), "P": (40, 160, 60), "B": (38, 110, 210)}
+    frames = summary["frames"]
+    im = Image.new("RGB", (width, height), "white")
+    dr = ImageDraw.Draw(im)
+    top, bottom, left = 30, height - 25, 50
+    if frames:
+        peak = max(f["bytes"] for f in frames) or 1
+        bar = (width - left - 10) / len(frames)
+        for k, f in enumerate(frames):
+            x0 = left + k * bar
+            y0 = bottom - (bottom - top) * f["bytes"] / peak
+            dr.rectangle([x0, y0, max(x0, x0 + bar - 1), bottom],
+                         fill=colors.get(f["type"], (128, 128, 128)))
+        dr.text((5, top - 5), "%d B" % peak, fill="black")
+    dr.line([left, bottom, width - 10, bottom], fill="black")
+    dr.text((5, bottom - 5), "0", fill="black")
+    legend = "  ".join("%s: %d frames, mean %d B" % (t, s["count"], s["mean_bytes"])
+                       for t, s in summary["stats_by_type"].items())
+    dr.text((left, 5), (title + "   " if title else "") + legend, fill="black")
+    dr.text((left, bottom + 8), "frame number (display order) ->", fill="black")
+    im.save(dst)
+    return dst

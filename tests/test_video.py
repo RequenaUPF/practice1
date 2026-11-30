@@ -282,3 +282,54 @@ def test_yuv_histogram(library, tmp_path):
                        data={"source": "sample.mp4", "height": 240, "layout": "only"})
     v2 = video.video_info(probe_bytes(only.content, tmp_path, "o.mp4"))["video"]
     assert v2["height"] == 240 and v2["width"] == v["width"] - 320
+
+
+# ---------------------------------------------------------------- ex 9 GOP
+def test_gop_as_is(library):
+    r = client.post("/video/gop", data={"source": "sample.mp4"})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["encode"] == {"reencoded": False}
+    assert j["frame_count"] == 100 and j["sequence"][0] == "I"
+    assert set(j["sequence"]) <= {"I", "P", "B"} and "B" in j["sequence"]
+    assert j["max_consecutive_b"] <= 2
+    assert sum(f["bytes"] for f in j["frames"]) == j["total_bytes"]
+
+
+def test_gop_reencode_fixed_gop_no_b(library):
+    r = client.post("/video/gop", data={"source": "sample.mp4", "gop": 10, "bframes": 0,
+                                        "scenecut": False})
+    j = r.json()
+    assert "B" not in j["sequence"]
+    assert j["gop_lengths"] == [10] * 10
+    assert j["stats_by_type"]["I"]["mean_bytes"] > j["stats_by_type"]["P"]["mean_bytes"]
+
+
+def test_gop_reencode_with_b(library):
+    j = client.post("/video/gop", data={"source": "sample.mp4", "gop": 50, "bframes": 3,
+                                        "scenecut": False}).json()
+    assert j["sequence"].count("I") == 2 and "B" in j["sequence"]
+    assert 1 <= j["max_consecutive_b"] <= 3
+
+
+def test_gop_trim_needs_reencode(library):
+    r = client.post("/video/gop", data={"source": "sample.mp4", "duration": 1})
+    assert r.status_code == 422
+
+
+def test_gop_chart_is_a_png(library):
+    r = client.post("/video/gop/chart", data={"source": "sample.mp4", "gop": 25,
+                                              "bframes": 2})
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert Image.open(io.BytesIO(r.content)).size == (1200, 360)
+
+
+def test_summarize_gop():
+    sizes = [90, 5, 5, 20, 5, 5, 20, 80, 30]
+    frames = [{"type": t, "bytes": b} for t, b in zip("IBBPBBPIP", sizes)]
+    s = video.summarize_gop(frames)
+    assert s["sequence"] == "IBBPBBPIP"
+    assert s["gop_lengths"] == [7, 2]
+    assert s["max_consecutive_b"] == 2
+    assert s["stats_by_type"]["B"] == {"count": 4, "total_bytes": 20, "mean_bytes": 5,
+                                       "min_bytes": 5, "max_bytes": 5}

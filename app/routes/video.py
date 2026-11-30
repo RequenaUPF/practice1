@@ -211,3 +211,57 @@ async def yuv_histogram(file: UploadFile | None = _file(), source: str | None = 
         out = d / "yuv_histogram.mp4"
         await heavy(video.yuv_histogram, src, out, layout.value, height, start, duration)
     return send_file(out, d)
+
+
+# ------------------------------------------------------------------ ex 9
+async def _gop(d, file, source, gop, bframes, scenecut, crf, start, duration, max_frames):
+    src = await get_video(d, file, source)
+    params = {"reencoded": gop is not None or bframes is not None}
+    if params["reencoded"]:
+        gop = 250 if gop is None else gop           # x264's defaults
+        bframes = 3 if bframes is None else bframes
+        enc = d / "gop.mp4"
+        await heavy(video.encode_gop, src, enc, gop, bframes, scenecut, crf, start, duration)
+        src = enc
+        params.update(gop=gop, bframes=bframes, scenecut=scenecut, crf=crf,
+                      file_bytes=enc.stat().st_size)
+    elif start or duration:
+        raise HTTPException(422, "start/duration need a re-encode: give `gop` or `bframes`")
+    result = await heavy(video.frame_types, src, max_frames)
+    return {"encode": params, **result}
+
+
+@router.post("/gop")
+async def gop(file: UploadFile | None = _file(), source: str | None = _source(),
+              gop: int | None = Form(None, ge=1, le=600,
+                                     description="-g: max frames between I frames. If gop or "
+                                                 "bframes is given the video is re-encoded"),
+              bframes: int | None = Form(None, ge=0, le=16,
+                                         description="-bf: max consecutive B frames"),
+              scenecut: bool = Form(True, description="let x264 add I frames at scene cuts"),
+              crf: int = Form(23, ge=0, le=51), start: float = _start(),
+              duration: float | None = _duration(),
+              max_frames: int = Form(1000, ge=0, le=20000,
+                                     description="frames listed one by one in `frames`")):
+    """Ex 9: frame type sequence (I/P/B) and size of each frame, with per-type stats and
+    GOP lengths. Without gop/bframes it analyses the video as it is."""
+    with job_dir() as d:
+        return await _gop(d, file, source, gop, bframes, scenecut, crf, start, duration,
+                          max_frames)
+
+
+@router.post("/gop/chart", response_class=Response,
+             responses={200: {"content": {"image/png": {}}}})
+async def gop_chart(file: UploadFile | None = _file(), source: str | None = _source(),
+                    gop: int | None = Form(None, ge=1, le=600),
+                    bframes: int | None = Form(None, ge=0, le=16),
+                    scenecut: bool = Form(True), crf: int = Form(23, ge=0, le=51),
+                    start: float = _start(), duration: float | None = _duration()):
+    """Ex 9: the same as /video/gop, as a bar chart of the frame sizes (I red, P green,
+    B blue)."""
+    with job_dir() as d:
+        res = await _gop(d, file, source, gop, bframes, scenecut, crf, start, duration, None)
+        enc = res["encode"]
+        title = "g=%s bf=%s" % (enc["gop"], enc["bframes"]) if enc["reencoded"] else "as is"
+        png = video.gop_chart(res, d / "gop.png", title=title)
+        return Response(png.read_bytes(), media_type="image/png")
