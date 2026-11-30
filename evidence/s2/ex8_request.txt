@@ -1,0 +1,7 @@
+$ curl -X POST http://localhost:8000/video/yuv-histogram -F source=bbb_20s_4tracks.mp4 -F height=540 -D - -o videos/bbb_20s_yuv_histogram.mp4
+HTTP/1.1 200 OK
+content-length: 3502153
+  -> codec_name=h264|width=1178|height=540|nb_frames=600
+$ curl -X POST http://localhost:8000/video/yuv-histogram -F source=bbb_sunflower_1080p_30fps_normal.mp4 -F start=74 -F duration=6 -F height=540 -o videos/bbb_74s_yuv_histogram.mp4
+HTTP/1.1 200 OK
+content-length: 854543

@@ -1,0 +1,29 @@
+# Ex 7 - the first command the AI (Claude) gave, run on bbb_20s_4tracks.mp4 with ffmpeg 6.1.1
+
+$ ffmpeg -flags2 +export_mvs -debug vis_mb_type -i videos/bbb_20s_4tracks.mp4 -vf codecview=mv=pf+bf+bb out_first.mp4
+[h264 @ 0x561994535c80] Error setting option debug to value vis_mb_type.
+[vist#0:0/h264 @ 0x561994696f80] Error while opening decoder: Invalid argument
+[vost#0:0/libx264 @ 0x561994795ec0] Error initializing a simple filtergraph
+Error opening output file /tmp/out_first.mp4.
+Error opening output files: Invalid argument
+[AVIOContext @ 0x56199453a7c0] Statistics: 819200 bytes read, 0 seeks
+exit code: 234
+
+# second try: drop -debug vis_mb_type, ask codecview for the blocks with block=1 (no venc_params)
+$ ffmpeg -flags2 +export_mvs -i videos/bbb_20s_4tracks.mp4 -t 2 -vf codecview=mv=pf+bf+bb:block=1 out_second.mp4
+exit code: 0 (no error, no warning)
+
+# measured on frame 20 (pixels that differ by more than 40 grey levels from the same frame
+# decoded with no overlay):
+#   second AI command (block=1, no venc_params): 8386     -> only the MV arrows, no grid
+#   our endpoint (+ -export_side_data +venc_params): 325689 -> arrows + 16x16 macroblock grid
+#
+# What was wrong:
+# 1. `-debug vis_mb_type` was removed from FFmpeg (the old way to colour macroblock types);
+#    the decoder refuses the option and nothing is produced.
+# 2. `codecview=block=1` needs the per-macroblock data that the H.264 decoder only exports
+#    with `-export_side_data +venc_params` (an input option). Without it ffmpeg exits with 0,
+#    prints no warning, and silently draws no blocks: the dangerous kind of error.
+# Final command (services/video.py, motion_vectors):
+#   ffmpeg -flags2 +export_mvs -export_side_data +venc_params -i in.mp4 \
+#          -vf codecview=mv=pf+bf+bb:block=1 -c:v libx264 -crf 18 out.mp4

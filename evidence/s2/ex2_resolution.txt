@@ -1,0 +1,50 @@
+$ curl -X POST http://localhost:8000/video/resolution -F source=bbb_20s_4tracks.mp4 -F width=1280 -D - -o videos/res_width_1280.mp4
+HTTP/1.1 200 OK
+x-resolution: 1280x720
+content-type: video/mp4
+content-disposition: attachment; filename="resized_1280xauto.mp4"
+content-length: 3166997
+
+(took 9.0 s)
+  -> codec_name=h264|width=1280|height=720|pix_fmt=yuv420p|bit_rate=1133696 | 3166997 bytes
+
+$ curl -X POST http://localhost:8000/video/resolution -F source=bbb_20s_4tracks.mp4 -F width=640 -F algorithm=lanczos -D - -o videos/res_width_640algorithm_lanczos.mp4
+HTTP/1.1 200 OK
+x-resolution: 640x360
+content-type: video/mp4
+content-disposition: attachment; filename="resized_640xauto.mp4"
+content-length: 1584692
+
+(took 5.3 s)
+  -> codec_name=h264|width=640|height=360|pix_fmt=yuv420p|bit_rate=501129 | 1584692 bytes
+
+$ curl -X POST http://localhost:8000/video/resolution -F source=bbb_20s_4tracks.mp4 -F width=320 -F height=240 -D - -o videos/res_width_320height_240.mp4
+HTTP/1.1 200 OK
+x-resolution: 320x240
+content-type: video/mp4
+content-disposition: attachment; filename="resized_320x240.mp4"
+content-length: 693025
+
+(took 4.3 s)
+  -> codec_name=h264|width=320|height=240|pix_fmt=yuv420p|bit_rate=144325 | 693025 bytes
+
+$ curl -X POST http://localhost:8000/video/resolution -F source=bbb_20s_4tracks.mp4 -F width=160 -F crf=30 -D - -o videos/res_width_160crf_30.mp4
+HTTP/1.1 200 OK
+x-resolution: 160x90
+content-type: video/mp4
+content-disposition: attachment; filename="resized_160xauto.mp4"
+content-length: 365248
+
+(took 4.3 s)
+  -> codec_name=h264|width=160|height=90|pix_fmt=yuv420p|bit_rate=13348 | 365248 bytes
+
+$ curl -X POST http://localhost:8000/video/resolution -F source=bbb_sunflower_1080p_30fps_normal.mp4 -F width=854 -F start=60 -F duration=10 -D - -o videos/res_full_854_60s.mp4
+HTTP/1.1 200 OK
+x-resolution: 854x480
+content-type: video/mp4
+content-disposition: attachment; filename="resized_854xauto.mp4"
+content-length: 644413
+
+(took 4.7 s)
+$ curl -X POST http://localhost:8000/video/resolution -F source=bbb_20s_4tracks.mp4 -F width=641
+{"detail":"width must be even (H.264 4:2:0 needs even sizes)"}

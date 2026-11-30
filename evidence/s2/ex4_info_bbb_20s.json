@@ -1,0 +1,46 @@
+{
+    "container": "mov,mp4,m4a,3gp,3g2,mj2",
+    "size_bytes": 11399731,
+    "duration_s": 20.0,
+    "total_bitrate_bps": 4552608,
+    "video": {
+        "codec": "h264",
+        "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+        "profile": "High",
+        "level": "4",
+        "width": 1920,
+        "height": 1080,
+        "display_aspect_ratio": "16:9",
+        "pix_fmt": "yuv420p",
+        "chroma_subsampling": "4:2:0",
+        "fps": 30.0,
+        "bitrate_bps": 3943875,
+        "nb_frames": 600,
+        "has_b_frames": 2,
+        "color_range": null,
+        "color_space": null
+    },
+    "audio": [
+        {
+            "codec": "aac",
+            "channels": 1,
+            "channel_layout": "mono",
+            "sample_rate_hz": 48000,
+            "bitrate_bps": 124447
+        },
+        {
+            "codec": "mp3",
+            "channels": 2,
+            "channel_layout": "stereo",
+            "sample_rate_hz": 48000,
+            "bitrate_bps": 96000
+        },
+        {
+            "codec": "ac3",
+            "channels": 2,
+            "channel_layout": "stereo",
+            "sample_rate_hz": 48000,
+            "bitrate_bps": 384000
+        }
+    ]
+}

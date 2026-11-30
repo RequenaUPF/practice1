@@ -1,0 +1,55 @@
+{
+  "encode": {
+    "reencoded": false
+  },
+  "frame_count": 19036,
+  "total_bytes": 237848132,
+  "sequence": "IIPBPPBBBBBBBBBBBBBPBPBBPBBBPBBPBBBPPBBBPBPBBBPBBBBPBBBBBPBBBPBBPBBBBBPBPBBBPBBPBBBPBBBBBPPPBBBBBPBBBPBBBPBBBPBBBBBBBBBPBBPBBPPPPPPPPPPBPBBPBBBPPPPPPPPPBBBBPBBPBBBBBBPBBBBPBBBBBPBBBBBPBBBBBPBBBBPBBBBBPBBBPBBPBBBPBBPBBPBBPBBPBPBPBBPBBPBPBPBBPBBBPBBBPPIBPBPBBBPBBBPBBPBBBPBPBBBPBBPBBBPBBBPBBBPBBBPBBBPB... (19036 frames)",
+  "stats_by_type": {
+    "B": {
+      "count": 12935,
+      "total_bytes": 51106826,
+      "mean_bytes": 3951,
+      "min_bytes": 66,
+      "max_bytes": 315789
+    },
+    "I": {
+      "count": 149,
+      "total_bytes": 36793737,
+      "mean_bytes": 246938,
+      "min_bytes": 1116,
+      "max_bytes": 876612
+    },
+    "P": {
+      "count": 5952,
+      "total_bytes": 149947569,
+      "mean_bytes": 25193,
+      "min_bytes": 72,
+      "max_bytes": 373300
+    }
+  },
+  "max_consecutive_b": 16,
+  "frames": [],
+  "gop_lengths_first_20": [
+    1,
+    249,
+    237,
+    116,
+    219,
+    250,
+    119,
+    250,
+    121,
+    250,
+    1,
+    138,
+    94,
+    168,
+    57,
+    65,
+    62,
+    133,
+    250,
+    43
+  ]
+}

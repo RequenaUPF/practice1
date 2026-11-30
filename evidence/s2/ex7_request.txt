@@ -1,0 +1,6 @@
+$ curl -X POST http://localhost:8000/video/motion-vectors -F source=bbb_20s_4tracks.mp4 -D - -o videos/bbb_20s_motion_vectors.mp4
+HTTP/1.1 200 OK
+content-length: 82477635
+$ curl -X POST http://localhost:8000/video/motion-vectors -F source=bbb_20s_4tracks.mp4 -F show_blocks=false -D - -o videos/bbb_20s_mv_only.mp4
+HTTP/1.1 200 OK
+content-length: 64419096

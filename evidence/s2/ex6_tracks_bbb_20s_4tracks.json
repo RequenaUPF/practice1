@@ -1,0 +1,63 @@
+{
+    "container": "mov,mp4,m4a,3gp,3g2,mj2",
+    "track_count": 4,
+    "by_type": {
+        "video": 1,
+        "audio": 3
+    },
+    "tracks": [
+        {
+            "index": 0,
+            "type": "video",
+            "codec": "h264",
+            "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "bitrate_bps": 3943875,
+            "language": "und",
+            "title": "H.264 video",
+            "default": true,
+            "width": 1920,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "profile": "High"
+        },
+        {
+            "index": 1,
+            "type": "audio",
+            "codec": "aac",
+            "codec_long_name": "AAC (Advanced Audio Coding)",
+            "bitrate_bps": 124447,
+            "language": "und",
+            "title": "AAC mono 128k",
+            "default": true,
+            "channels": 1,
+            "channel_layout": "mono",
+            "sample_rate_hz": 48000
+        },
+        {
+            "index": 2,
+            "type": "audio",
+            "codec": "mp3",
+            "codec_long_name": "MP3 (MPEG audio layer 3)",
+            "bitrate_bps": 96000,
+            "language": "und",
+            "title": "MP3 stereo 96k",
+            "default": false,
+            "channels": 2,
+            "channel_layout": "stereo",
+            "sample_rate_hz": 48000
+        },
+        {
+            "index": 3,
+            "type": "audio",
+            "codec": "ac3",
+            "codec_long_name": "ATSC A/52A (AC-3)",
+            "bitrate_bps": 384000,
+            "language": "und",
+            "title": "AC3 384k",
+            "default": false,
+            "channels": 2,
+            "channel_layout": "stereo",
+            "sample_rate_hz": 48000
+        }
+    ]
+}

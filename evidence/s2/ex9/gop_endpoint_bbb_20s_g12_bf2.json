@@ -1,0 +1,371 @@
+{
+    "encode": {
+        "reencoded": true,
+        "gop": 12,
+        "bframes": 2,
+        "scenecut": false,
+        "crf": 23,
+        "file_bytes": 14088350
+    },
+    "frame_count": 600,
+    "total_bytes": 14080812,
+    "sequence": "IBBPBPPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBPBBPBBPIPBPBPBBPBBPIPPPPBPBPBBPIBBPBBPBBPBPIBBPBBPBPBBPIBPBBPBBPBBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBPBPBBPBBPPIBPBPBBPBBPPIBBPBBPBBPBPIBBPBPBBPBBPIBBPBBPBBPBPIBBPBPBPBPBPIBBPBPBPBBPPIBBPBBPBBPBPIBBPBPBBPBBPIBBPBBPBBPBPIBBPBPBBPBBPIBBPBBPBBPBPIBBPBBPBBPBPIBPBBPBBPBBPIBBPBBPBPBPPIBBPBBPBBPBPIBBPBBPBBPBPIBPBPBBPBBPPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBPIBBPBBPBBPBP",
+    "stats_by_type": {
+        "B": {
+            "count": 339,
+            "total_bytes": 798286,
+            "mean_bytes": 2355,
+            "min_bytes": 68,
+            "max_bytes": 12416
+        },
+        "I": {
+            "count": 50,
+            "total_bytes": 9538468,
+            "mean_bytes": 190769,
+            "min_bytes": 441,
+            "max_bytes": 369213
+        },
+        "P": {
+            "count": 211,
+            "total_bytes": 3744058,
+            "mean_bytes": 17744,
+            "min_bytes": 72,
+            "max_bytes": 274143
+        }
+    },
+    "gop_lengths": [
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12
+    ],
+    "max_consecutive_b": 2,
+    "frames": [
+        {
+            "n": 0,
+            "type": "I",
+            "bytes": 1128,
+            "key": true,
+            "time_s": 0.0
+        },
+        {
+            "n": 1,
+            "type": "B",
+            "bytes": 70,
+            "key": false,
+            "time_s": 0.033333
+        },
+        {
+            "n": 2,
+            "type": "B",
+            "bytes": 70,
+            "key": false,
+            "time_s": 0.066667
+        },
+        {
+            "n": 3,
+            "type": "P",
+            "bytes": 7369,
+            "key": false,
+            "time_s": 0.1
+        },
+        {
+            "n": 4,
+            "type": "B",
+            "bytes": 936,
+            "key": false,
+            "time_s": 0.133333
+        },
+        {
+            "n": 5,
+            "type": "P",
+            "bytes": 11788,
+            "key": false,
+            "time_s": 0.166667
+        },
+        {
+            "n": 6,
+            "type": "P",
+            "bytes": 5099,
+            "key": false,
+            "time_s": 0.2
+        },
+        {
+            "n": 7,
+            "type": "B",
+            "bytes": 1062,
+            "key": false,
+            "time_s": 0.233333
+        },
+        {
+            "n": 8,
+            "type": "B",
+            "bytes": 106,
+            "key": false,
+            "time_s": 0.266667
+        },
+        {
+            "n": 9,
+            "type": "P",
+            "bytes": 6898,
+            "key": false,
+            "time_s": 0.3
+        },
+        {
+            "n": 10,
+            "type": "B",
+            "bytes": 441,
+            "key": false,
+            "time_s": 0.333333
+        },
+        {
+            "n": 11,
+            "type": "P",
+            "bytes": 851,
+            "key": false,
+            "time_s": 0.366667
+        },
+        {
+            "n": 12,
+            "type": "I",
+            "bytes": 23751,
+            "key": true,
+            "time_s": 0.4
+        },
+        {
+            "n": 13,
+            "type": "B",
+            "bytes": 363,
+            "key": false,
+            "time_s": 0.433333
+        },
+        {
+            "n": 14,
+            "type": "B",
+            "bytes": 570,
+            "key": false,
+            "time_s": 0.466667
+        },
+        {
+            "n": 15,
+            "type": "P",
+            "bytes": 1257,
+            "key": false,
+            "time_s": 0.5
+        },
+        {
+            "n": 16,
+            "type": "B",
+            "bytes": 496,
+            "key": false,
+            "time_s": 0.533333
+        },
+        {
+            "n": 17,
+            "type": "B",
+            "bytes": 329,
+            "key": false,
+            "time_s": 0.566667
+        },
+        {
+            "n": 18,
+            "type": "P",
+            "bytes": 1556,
+            "key": false,
+            "time_s": 0.6
+        },
+        {
+            "n": 19,
+            "type": "B",
+            "bytes": 719,
+            "key": false,
+            "time_s": 0.633333
+        },
+        {
+            "n": 20,
+            "type": "B",
+            "bytes": 309,
+            "key": false,
+            "time_s": 0.666667
+        },
+        {
+            "n": 21,
+            "type": "P",
+            "bytes": 1073,
+            "key": false,
+            "time_s": 0.7
+        },
+        {
+            "n": 22,
+            "type": "B",
+            "bytes": 331,
+            "key": false,
+            "time_s": 0.733333
+        },
+        {
+            "n": 23,
+            "type": "P",
+            "bytes": 433,
+            "key": false,
+            "time_s": 0.766667
+        },
+        {
+            "n": 24,
+            "type": "I",
+            "bytes": 24274,
+            "key": true,
+            "time_s": 0.8
+        },
+        {
+            "n": 25,
+            "type": "B",
+            "bytes": 279,
+            "key": false,
+            "time_s": 0.833333
+        },
+        {
+            "n": 26,
+            "type": "B",
+            "bytes": 313,
+            "key": false,
+            "time_s": 0.866667
+        },
+        {
+            "n": 27,
+            "type": "P",
+            "bytes": 1383,
+            "key": false,
+            "time_s": 0.9
+        },
+        {
+            "n": 28,
+            "type": "B",
+            "bytes": 369,
+            "key": false,
+            "time_s": 0.933333
+        },
+        {
+            "n": 29,
+            "type": "B",
+            "bytes": 299,
+            "key": false,
+            "time_s": 0.966667
+        },
+        {
+            "n": 30,
+            "type": "P",
+            "bytes": 1013,
+            "key": false,
+            "time_s": 1.0
+        },
+        {
+            "n": 31,
+            "type": "B",
+            "bytes": 695,
+            "key": false,
+            "time_s": 1.033333
+        },
+        {
+            "n": 32,
+            "type": "B",
+            "bytes": 370,
+            "key": false,
+            "time_s": 1.066667
+        },
+        {
+            "n": 33,
+            "type": "P",
+            "bytes": 844,
+            "key": false,
+            "time_s": 1.1
+        },
+        {
+            "n": 34,
+            "type": "B",
+            "bytes": 212,
+            "key": false,
+            "time_s": 1.133333
+        },
+        {
+            "n": 35,
+            "type": "P",
+            "bytes": 544,
+            "key": false,
+            "time_s": 1.166667
+        },
+        {
+            "n": 36,
+            "type": "I",
+            "bytes": 24331,
+            "key": true,
+            "time_s": 1.2
+        },
+        {
+            "n": 37,
+            "type": "B",
+            "bytes": 585,
+            "key": false,
+            "time_s": 1.233333
+        },
+        {
+            "n": 38,
+            "type": "B",
+            "bytes": 461,
+            "key": false,
+            "time_s": 1.266667
+        },
+        {
+            "n": 39,
+            "type": "P",
+            "bytes": 1338,
+            "key": false,
+            "time_s": 1.3
+        }
+    ]
+}

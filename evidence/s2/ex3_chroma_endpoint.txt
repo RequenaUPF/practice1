@@ -1,0 +1,18 @@
+$ curl -X POST http://localhost:8000/video/chroma -F source=bbb_20s_4tracks.mp4 -F scheme=4:4:4 -F duration=5 -D - -o videos/chroma_444.mp4
+HTTP/1.1 200 OK
+x-chroma-scheme: 4:4:4
+x-bytes: 283392
+  -> codec_name=h264|profile=High 4:4:4 Predictive|width=1920|height=1080|pix_fmt=yuv444p
+
+$ curl -X POST http://localhost:8000/video/chroma -F source=bbb_20s_4tracks.mp4 -F scheme=4:2:2 -F duration=5 -D - -o videos/chroma_422.mp4
+HTTP/1.1 200 OK
+x-chroma-scheme: 4:2:2
+x-bytes: 336821
+  -> codec_name=h264|profile=High 4:2:2|width=1920|height=1080|pix_fmt=yuv422p
+
+$ curl -X POST http://localhost:8000/video/chroma -F source=bbb_20s_4tracks.mp4 -F scheme=4:2:0 -F duration=5 -D - -o videos/chroma_420.mp4
+HTTP/1.1 200 OK
+x-chroma-scheme: 4:2:0
+x-bytes: 302888
+  -> codec_name=h264|profile=High|width=1920|height=1080|pix_fmt=yuv420p
+

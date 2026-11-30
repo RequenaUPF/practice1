@@ -1,0 +1,71 @@
+{
+    "width": 1920,
+    "height": 1080,
+    "crf": 23,
+    "start_s": 0.0,
+    "duration_s": 10.0,
+    "x264_defaults": {
+        "x264_params": null,
+        "results": {
+            "4:4:4": {
+                "pix_fmt": "yuv444p",
+                "profile": "High 4:4:4 Predictive",
+                "x264_chroma_qp_offset": 6,
+                "frames": 300,
+                "bytes": 1688105,
+                "raw_bytes": 1866240000,
+                "vs_444": 1.0
+            },
+            "4:2:2": {
+                "pix_fmt": "yuv422p",
+                "profile": "High 4:2:2",
+                "x264_chroma_qp_offset": 0,
+                "frames": 300,
+                "bytes": 2044591,
+                "raw_bytes": 1244160000,
+                "vs_444": 1.211
+            },
+            "4:2:0": {
+                "pix_fmt": "yuv420p",
+                "profile": "High",
+                "x264_chroma_qp_offset": 0,
+                "frames": 300,
+                "bytes": 1879957,
+                "raw_bytes": 933120000,
+                "vs_444": 1.114
+            }
+        }
+    },
+    "same_chroma_qp": {
+        "x264_params": "psy=0",
+        "results": {
+            "4:4:4": {
+                "pix_fmt": "yuv444p",
+                "profile": "High 4:4:4 Predictive",
+                "x264_chroma_qp_offset": 0,
+                "frames": 300,
+                "bytes": 2268458,
+                "raw_bytes": 1866240000,
+                "vs_444": 1.0
+            },
+            "4:2:2": {
+                "pix_fmt": "yuv422p",
+                "profile": "High 4:2:2",
+                "x264_chroma_qp_offset": 0,
+                "frames": 300,
+                "bytes": 2044574,
+                "raw_bytes": 1244160000,
+                "vs_444": 0.901
+            },
+            "4:2:0": {
+                "pix_fmt": "yuv420p",
+                "profile": "High",
+                "x264_chroma_qp_offset": 0,
+                "frames": 300,
+                "bytes": 1879940,
+                "raw_bytes": 933120000,
+                "vs_444": 0.829
+            }
+        }
+    }
+}

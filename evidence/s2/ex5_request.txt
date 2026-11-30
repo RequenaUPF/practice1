@@ -1,0 +1,10 @@
+$ curl -X POST http://localhost:8000/video/bbb-container -F source=bbb_sunflower_1080p_30fps_normal.mp4 -F duration=20 -D - -o videos/bbb_20s_4tracks.mp4
+HTTP/1.1 200 OK
+server: uvicorn
+x-track-count: 4
+x-tracks: video/h264, audio/aac, audio/mp3, audio/ac3
+content-type: video/mp4
+content-disposition: attachment; filename="bbb_20s_4tracks.mp4"
+content-length: 11399731
+
+(took 17.5 s)
