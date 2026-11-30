@@ -117,6 +117,17 @@ def test_a_png_is_not_a_video():
     assert r.status_code in (200, 400)
 
 
+def test_playlist_cannot_make_ffprobe_read_outside_the_request_folder(sample):
+    """Found in ex 10: Gemini's /tracks kept the client's extension, so an uploaded .m3u8
+    made ffprobe open a file of the server outside the request folder. Ours saves the upload
+    as `input_video` (no extension): the playlist is not parsed as one."""
+    pl = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n%s\n#EXT-X-ENDLIST\n" % sample
+    for name in ("evil.m3u8", "evil.mp4"):
+        for ep in ("/video/tracks", "/video/info"):
+            r = client.post(ep, files={"file": (name, pl.encode(), "application/x-mpegurl")})
+            assert r.status_code == 400, (ep, name)
+
+
 def test_video_upload_limit_is_higher_than_image_limit():
     from app import limits
     assert limits.MAX_VIDEO_UPLOAD > limits.MAX_UPLOAD
