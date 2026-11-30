@@ -270,3 +270,15 @@ def test_motion_vectors_need_h264(tmp_path):
     ffmpeg(["-f", "lavfi", "-i", "testsrc2=size=64x64:rate=5:duration=1", "-c:v", "mjpeg", p])
     r = client.post("/video/motion-vectors", files=up(p))
     assert r.status_code == 422
+
+
+# ---------------------------------------------------------------- ex 8 histogram
+def test_yuv_histogram(library, tmp_path):
+    r = client.post("/video/yuv-histogram", data={"source": "sample.mp4", "height": 240})
+    assert r.status_code == 200, r.text
+    v = video.video_info(probe_bytes(r.content, tmp_path))["video"]
+    assert v["height"] == 240 and v["width"] > 320          # video + histograms
+    only = client.post("/video/yuv-histogram",
+                       data={"source": "sample.mp4", "height": 240, "layout": "only"})
+    v2 = video.video_info(probe_bytes(only.content, tmp_path, "o.mp4"))["video"]
+    assert v2["height"] == 240 and v2["width"] == v["width"] - 320

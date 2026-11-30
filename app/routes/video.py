@@ -194,3 +194,20 @@ async def motion_vectors(file: UploadFile | None = _file(), source: str | None =
         out = d / "motion_vectors.mp4"
         await heavy(video.motion_vectors, src, out, show_blocks, start, duration)
     return send_file(out, d)
+
+
+# ------------------------------------------------------------------ ex 8
+@router.post("/yuv-histogram", response_class=Response, responses=MP4)
+async def yuv_histogram(file: UploadFile | None = _file(), source: str | None = _source(),
+                        layout: HistogramLayout = Form(HistogramLayout.side),
+                        height: int = Form(480, ge=240, le=1080),
+                        start: float = _start(), duration: float | None = _duration()):
+    """Ex 8: video showing its YUV histogram (ffmpeg `histogram` filter: Y, U, V graphs).
+
+    layout=side: video + histograms side by side; layout=only: just the histograms."""
+    _check_even("height", height)
+    with output_dir() as d:
+        src = await get_video(d, file, source)
+        out = d / "yuv_histogram.mp4"
+        await heavy(video.yuv_histogram, src, out, layout.value, height, start, duration)
+    return send_file(out, d)

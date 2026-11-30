@@ -268,3 +268,28 @@ def motion_vectors(src, dst, show_blocks=True, start=0.0, duration=None, crf=18)
            + ["-i", src, "-map", "0:v:0", "-vf", vf, *X264, "-crf", crf,
               "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart", dst], timeout=TIMEOUT)
     return dst
+
+
+# ------------------------------------------------------------------ ex 8: YUV histogram
+HISTOGRAM_LAYOUTS = ("side", "only")
+
+
+def yuv_histogram(src, dst, layout="side", height=480, start=0.0, duration=None):
+    """Video with its YUV histogram (ffmpeg's `histogram` filter, one graph per Y, U, V).
+
+    layout=side: the video (scaled to `height`) and the histograms next to it.
+    layout=only: just the histograms.
+    The input is converted to yuv420p first, so the graphs are always Y, U, V (an RGB input
+    would give R, G, B).
+    """
+    hist = ("histogram=display_mode=stack:levels_mode=linear:components=7:level_height=200,"
+            "scale=-2:%d,format=yuv420p" % height)
+    if layout == "side":
+        graph = ("[0:v]format=yuv420p,scale=-2:%d,split=2[v][h];[h]%s[hh];"
+                 "[v][hh]hstack=inputs=2,format=yuv420p[out]" % (height, hist))
+    else:
+        graph = "[0:v]format=yuv420p,%s[out]" % hist
+    ffmpeg(trim_args(start, duration) + [
+        "-i", src, "-filter_complex", graph, "-map", "[out]", *X264, "-crf", 20,
+        "-an", "-movflags", "+faststart", dst], timeout=TIMEOUT)
+    return dst
