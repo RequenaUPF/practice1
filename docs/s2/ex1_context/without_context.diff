@@ -1,0 +1,143 @@
+diff --git a/app/routes/video.py b/app/routes/video.py
+index 40ec9bc..240f15a 100644
+--- a/app/routes/video.py
++++ b/app/routes/video.py
+@@ -10,6 +10,7 @@ from enum import Enum
+ 
+ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+ from fastapi.responses import Response
++from PIL import Image
+ 
+ from app.concurrency import heavy
+ from app.routes.image import Algorithm
+@@ -173,6 +174,37 @@ async def tracks(file: UploadFile | None = _file(), source: str | None = _source
+         return video.tracks(await heavy(video.probe, src))
+ 
+ 
++# ------------------------------------------------------------------ thumbnail
++PNG = {200: {"content": {"image/png": {}}}}
++
++
++@router.post("/thumbnail", response_class=Response, responses=PNG)
++async def thumbnail(file: UploadFile | None = _file(), source: str | None = _source(),
++                    time: float = Form(0.0, ge=0, le=MAX_DURATION,
++                                       description="second of the video to capture"),
++                    width: int | None = Form(None, ge=16, le=3840,
++                                             description="scale to this width keeping the "
++                                                         "aspect ratio (empty = original)")):
++    """PNG of the frame shown at `time` seconds (exact frame, not the nearest keyframe).
++
++    Header `X-Time`: the requested time; `X-Resolution`: size of the PNG."""
++    with output_dir() as d:
++        src = await get_video(d, file, source)
++        duration = video.video_info(await heavy(video.probe, src))["duration_s"]
++        if duration is not None and time >= duration:
++            raise HTTPException(422, "time must be less than the video duration (%.3f s)"
++                                % duration)
++        out = d / ("thumbnail_%.3fs.png" % time)
++        try:
++            await heavy(video.thumbnail, src, out, time, width)
++        except ValueError:                  # past the last frame (duration was unknown/off)
++            raise HTTPException(422, "there is no frame at %.3f s" % time)
++        with Image.open(out) as im:
++            size = "%dx%d" % im.size
++    return send_file(out, d, media_type="image/png",
++                     headers={"X-Time": "%.3f" % time, "X-Resolution": size})
++
++
+ # ------------------------------------------------------------------ ex 7
+ MV_CODECS = ("h264", "mpeg2video", "mpeg4")
+ 
+diff --git a/services/video.py b/services/video.py
+index 6b11b8f..b211274 100644
+--- a/services/video.py
++++ b/services/video.py
+@@ -250,6 +250,23 @@ def bbb_container(src, workdir, start=0.0, duration=20.0, aac_bitrate="128k",
+     return files
+ 
+ 
++# ------------------------------------------------------------------ thumbnail
++def thumbnail(src, dst, time=0.0, width=None):
++    """PNG of the frame shown at `time` seconds (the first frame whose timestamp is >= time).
++
++    `-ss` before `-i` seeks to the previous keyframe and then decodes up to `time`, so the
++    frame is exact, not the nearest keyframe. `width` scales it keeping the aspect ratio.
++    If `time` is past the last frame ffmpeg exits with 0 and writes nothing: we turn that
++    into a ValueError so the caller does not send a missing file.
++    """
++    vf = ["-vf", "scale=%d:-1" % width] if width else []
++    ffmpeg(["-ss", "%.3f" % time, "-i", src, "-map", "0:v:0", *vf, "-frames:v", 1,
++            "-update", 1, dst], timeout=TIMEOUT)
++    if not Path(dst).is_file() or not Path(dst).stat().st_size:
++        raise ValueError("no frame at %.3f s" % time)
++    return dst
++
++
+ # ------------------------------------------------------------------ ex 7: MBs and MVs
+ def motion_vectors(src, dst, show_blocks=True, start=0.0, duration=None, crf=18):
+     """Draw the motion vectors (and the macroblock grid) on top of the video.
+diff --git a/tests/test_video.py b/tests/test_video.py
+index 80919a2..9010871 100644
+--- a/tests/test_video.py
++++ b/tests/test_video.py
+@@ -284,6 +284,60 @@ def test_yuv_histogram(library, tmp_path):
+     assert v2["height"] == 240 and v2["width"] == v["width"] - 320
+ 
+ 
++# ---------------------------------------------------------------- thumbnail
++def _nth_frame(sample, n, tmp_path):
++    """Frame number `n` of the sample, decoded without seeking (select filter)."""
++    ref = tmp_path / ("frame_%d.png" % n)
++    ffmpeg(["-i", sample, "-vf", "select=eq(n\\,%d)" % n, "-frames:v", 1, ref])
++    return Image.open(ref).convert("RGB")
++
++
++def test_thumbnail_is_the_exact_frame(library, sample, tmp_path):
++    """At 25 fps, t=2 s is frame 50: the PNG must be that frame, not the keyframe (50 is a
++    keyframe with GOP 25, so also check t=2.2 -> frame 55, which is not)."""
++    from PIL import ImageChops
++    for t, n in ((2.0, 50), (2.2, 55)):
++        r = client.post("/video/thumbnail", data={"source": "sample.mp4", "time": t})
++        assert r.status_code == 200, r.text
++        assert r.headers["content-type"] == "image/png"
++        assert r.headers["x-resolution"] == "320x240"
++        im = Image.open(io.BytesIO(r.content))
++        assert im.format == "PNG" and im.size == (320, 240)
++        assert ImageChops.difference(im.convert("RGB"), _nth_frame(sample, n, tmp_path)) \
++            .getbbox() is None
++
++
++def test_thumbnail_default_time_and_upload(sample):
++    r = client.post("/video/thumbnail", files=up(sample))
++    assert r.status_code == 200, r.text
++    assert r.headers["x-time"] == "0.000"
++    assert Image.open(io.BytesIO(r.content)).size == (320, 240)
++
++
++def test_thumbnail_width_keeps_aspect(library):
++    r = client.post("/video/thumbnail", data={"source": "sample.mp4", "time": 1,
++                                              "width": 160})
++    assert r.status_code == 200, r.text
++    assert Image.open(io.BytesIO(r.content)).size == (160, 120)
++
++
++@pytest.mark.parametrize("t", [4, 3.99, 100])
++def test_thumbnail_past_the_end_is_422(library, t):
++    """4 s is the duration; 3.99 is before it but after the last frame (3.96)."""
++    r = client.post("/video/thumbnail", data={"source": "sample.mp4", "time": t})
++    assert r.status_code == 422, r.text
++
++
++@pytest.mark.parametrize("data", [{"time": -1}, {"width": 8}, {"width": 5000}])
++def test_thumbnail_rejects_bad_params(library, data):
++    r = client.post("/video/thumbnail", data={"source": "sample.mp4", **data})
++    assert r.status_code == 422
++
++
++def test_thumbnail_needs_input():
++    assert client.post("/video/thumbnail", data={"time": 1}).status_code == 400
++
++
+ # ---------------------------------------------------------------- ex 9 GOP
+ def test_gop_as_is(library):
+     r = client.post("/video/gop", data={"source": "sample.mp4"})

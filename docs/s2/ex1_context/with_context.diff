@@ -1,0 +1,208 @@
+diff --git a/PROMPTS.md b/PROMPTS.md
+index ccd75e5..4a90f8d 100644
+--- a/PROMPTS.md
++++ b/PROMPTS.md
+@@ -187,6 +187,29 @@ The statement asks for that paragraph to be written without AI; this one was not
+ 
+ ---
+ 
++## S2 Ex 1 - `/video/thumbnail`
++
++- **Instruction executed:** "Add an endpoint that returns a thumbnail (PNG image) of a video at
++  a given time. Make it work and test it." Done by Claude as a coding agent, following
++  `AI_CONTEXT.md` (route in `app/routes/video.py`, ffmpeg arguments in `services/video.py`,
++  ffmpeg only through `services/ffmpeg_runner.py`, output in the request folder).
++- **Design:** `POST /video/thumbnail` with `file` or `source`, `time` (s) and `width`
++  (default 320, aspect kept, empty = original size). `-ss` before `-i` and decoding, so the
++  frame is exact (not the previous keyframe).
++- **Problem found by hand before writing the code:** with `-ss` at or after the last frame
++  (e.g. 3.98 s in a 4.00 s video whose last frame is at 3.96 s), ffmpeg 6.1 exits with code
++  **0** and writes **no file** ("Output file is empty"). Without a check the endpoint would
++  crash on a missing file (500). Fix: the route answers 422 if `time >= duration`, and
++  `video.thumbnail` raises if the PNG was not written (422 "no frame at ..."), for the gap
++  between the last frame and the end.
++- **Verification:** `tests/test_video.py` (`test_thumbnail_*`): PNG format and size (320x240
++  default, 160x120 with `width=160`); the PNG is the frame at `time` (pixel difference with
++  the frame ffmpeg decodes at 1.00 s = 0, with the next frame at 1.04 s = 2824, with 3.00 s =
++  9360); 422 for `time` past the end, negative `time`, bad `width`, and the last-frame gap;
++  400 with no input. Checked through the probe/pixels, not only the status code.
++
++---
++
+ ## Fixes found by testing and by attacks (summary)
+ 
+ | Where | Problem | Fix |
+diff --git a/README.md b/README.md
+index d3b6c65..5c7d5ec 100644
+--- a/README.md
++++ b/README.md
+@@ -127,6 +127,25 @@ curl -X POST http://localhost:8000/battle -F file=@images/test_image.png -F targ
+ #  "winner_by_psnr":"jpeg2000"}
+ ```
+ 
++### S2 video endpoints
++
++Input video: an uploaded `file` (max 200 MB) **or** `source`, the name of a video in `videos/`
++(`GET /video/library`).
++
++| Method | Path | In | Out |
++|---|---|---|---|
++| POST | `/video/thumbnail` | video + `time` (s), `width` (16-3840, default 320, empty = original) | PNG + header `X-Resolution` |
++
++```bash
++curl -X POST http://localhost:8000/video/thumbnail \
++     -F source=bbb_sunflower_1080p_30fps_normal.mp4 -F time=60 -F width=480 \
++     -D - -o thumb.png
++# ... content-type: image/png   x-resolution: 480x270
++```
++
++Video errors: 400 (no input, both inputs, not a video), 404 (unknown `source`), 413 (video
++over 200 MB, 3840x2160 or 15 min), 422 (invalid parameter, `time` past the end of the video).
++
+ Errors: 400 (not an image / empty), 413 (body over 20 MB, JSON over 1 MB, image over
+ 16 MP, or over 4 MP for `/jpeg/encode` and `/battle`), 422 (invalid parameter, or ffmpeg
+ could not read the image), 503 (busy, retry after 10 s), 504 (ffmpeg timeout).
+diff --git a/app/routes/video.py b/app/routes/video.py
+index 40ec9bc..65db809 100644
+--- a/app/routes/video.py
++++ b/app/routes/video.py
+@@ -1,4 +1,4 @@
+-"""S2 - MPEG-4 lab: the /video endpoints (ex 2 to 9).
++"""S2 - MPEG-4 lab: the /video endpoints (ex 1 to 9).
+ 
+ Every endpoint takes the input video the same way: an uploaded `file` OR the name of a video
+ of the server's video folder in `source` (see app/videos.py), and optionally `start` and
+@@ -78,6 +78,36 @@ def library():
+     return {"videos": list_videos()}
+ 
+ 
++# ------------------------------------------------------------------ ex 1
++PNG = {200: {"content": {"image/png": {}}}}
++
++
++@router.post("/thumbnail", response_class=Response, responses=PNG)
++async def thumbnail(file: UploadFile | None = _file(), source: str | None = _source(),
++                    time: float = Form(0.0, ge=0, le=MAX_DURATION,
++                                       description="second of the video to capture"),
++                    width: int | None = Form(320, ge=16, le=3840,
++                                             description="thumbnail width, aspect ratio "
++                                                         "kept (empty = original size)")):
++    """Ex 1: thumbnail of the video at a given time, as a PNG.
++
++    Header `X-Resolution`: size of the PNG. 422 if `time` is past the end of the video."""
++    with output_dir() as d:
++        src = await get_video(d, file, source)
++        duration = video.video_info(await heavy(video.probe, src))["duration_s"]
++        if duration is not None and time >= duration:
++            raise HTTPException(422, "time %.3f s is past the end of the video (%.3f s)"
++                                % (time, duration))
++        out = d / ("thumbnail_%.3fs.png" % time)
++        try:
++            await heavy(video.thumbnail, src, out, time, width)
++        except ValueError as e:         # between the last frame and the end: no frame
++            raise HTTPException(422, str(e))
++        info = video.video_info(await heavy(video.probe, out))["video"]
++    size = "%dx%d" % (info["width"], info["height"])
++    return send_file(out, d, media_type="image/png", headers={"X-Resolution": size})
++
++
+ # ------------------------------------------------------------------ ex 2
+ @router.post("/resolution", response_class=Response, responses=MP4)
+ async def resolution(file: UploadFile | None = _file(), source: str | None = _source(),
+diff --git a/services/video.py b/services/video.py
+index 6b11b8f..20fb657 100644
+--- a/services/video.py
++++ b/services/video.py
+@@ -145,6 +145,25 @@ def tracks(data):
+             "track_count": len(out), "by_type": counts, "tracks": out}
+ 
+ 
++# ------------------------------------------------------------------ ex 1: thumbnail
++def thumbnail(src, dst, time_s, width=None):
++    """Ex 1: one frame of the video at `time_s` seconds, as a PNG.
++
++    `-ss` before `-i`: ffmpeg seeks to the keyframe before `time_s` and then decodes up to
++    `time_s`, so the frame is the exact one (we decode, nothing is stream-copied).
++    `width` scales the frame keeping the aspect ratio (-1: a PNG has no even-size rule).
++
++    Trap: if `time_s` is at or after the last frame, ffmpeg exits 0 and writes NOTHING
++    ("Output file is empty"); checked by hand with ffmpeg 6.1. So we check the file.
++    """
++    vf = ["-vf", "scale=%d:-1" % width] if width else []
++    ffmpeg(["-ss", "%.3f" % time_s, "-i", src, "-map", "0:v:0", *vf,
++            "-frames:v", 1, "-f", "image2", "-c:v", "png", dst], timeout=TIMEOUT)
++    if not Path(dst).is_file() or not Path(dst).stat().st_size:
++        raise ValueError("no frame at %.3f s" % time_s)
++    return dst
++
++
+ # ------------------------------------------------------------------ ex 2: resolution
+ def change_resolution(src, dst, width, height=-1, algorithm="bicubic", crf=23,
+                       start=0.0, duration=None):
+diff --git a/tests/test_video.py b/tests/test_video.py
+index 80919a2..dce57f1 100644
+--- a/tests/test_video.py
++++ b/tests/test_video.py
+@@ -1,4 +1,4 @@
+-"""Tests of the S2 /video endpoints (ex 2 to 9) with a small synthetic video made with ffmpeg
++"""Tests of the S2 /video endpoints (ex 1 to 9) with a small synthetic video made with ffmpeg
+ (testsrc2 + a sine, 4 s, 320x240, H.264 with B frames, stereo AAC), so they run in seconds and
+ need no Big Buck Bunny. Inside docker compose they go through the FFmpeg container.
+ """
+@@ -122,6 +122,56 @@ def test_video_upload_limit_is_higher_than_image_limit():
+     assert limits.MAX_VIDEO_UPLOAD > limits.MAX_UPLOAD
+ 
+ 
++# ---------------------------------------------------------------- ex 1 thumbnail
++def _png(data):
++    im = Image.open(io.BytesIO(data))
++    assert im.format == "PNG"
++    return im.convert("L")
++
++
++def test_thumbnail_is_a_png_of_the_right_size(library):
++    r = client.post("/video/thumbnail", data={"source": "sample.mp4", "time": 1.5})
++    assert r.status_code == 200, r.text
++    assert r.headers["content-type"] == "image/png"
++    assert r.headers["x-resolution"] == "320x240"     # default width 320, 4:3 kept
++    assert _png(r.content).size == (320, 240)
++    small = client.post("/video/thumbnail",
++                        data={"source": "sample.mp4", "time": 1.5, "width": 160})
++    assert _png(small.content).size == (160, 120)
++
++
++def test_thumbnail_is_the_frame_at_that_time(library, sample, tmp_path):
++    """Not only "a PNG": it must be the frame at `time` (testsrc2 moves and prints a clock),
++    so it matches the frame ffmpeg decodes at that time and differs from another time."""
++    t1 = _png(client.post("/video/thumbnail", files=up(sample),
++                          data={"time": 1.0, "width": 320}).content)
++    t3 = _png(client.post("/video/thumbnail", data={"source": "sample.mp4",
++                                                    "time": 3.0}).content)
++    ref1 = _frame(sample.read_bytes(), tmp_path, t=1.0, name="ref1")
++    next1 = _frame(sample.read_bytes(), tmp_path, t=1.04, name="next1")   # 1 frame later
++    assert _diff(t1, ref1) < 50             # measured: 0
++    assert _diff(t1, next1) > 1000          # measured: 2824, so the frame is exact
++    assert _diff(t1, t3) > 2000             # measured: 9360
++
++
++@pytest.mark.parametrize("data", [{"time": 4.0}, {"time": 99}, {"time": -1},
++                                  {"time": 1, "width": 8}, {"time": 1, "width": 99999}])
++def test_thumbnail_rejects_bad_params(library, data):
++    r = client.post("/video/thumbnail", data={"source": "sample.mp4", **data})
++    assert r.status_code == 422, r.text
++
++
++def test_thumbnail_between_last_frame_and_end_is_422(library):
++    # last frame at 3.96 s, duration 4.00 s: ffmpeg exits 0 but writes no file
++    r = client.post("/video/thumbnail", data={"source": "sample.mp4", "time": 3.99})
++    assert r.status_code == 422
++    assert "no frame" in r.json()["detail"]
++
++
++def test_thumbnail_needs_a_video():
++    assert client.post("/video/thumbnail", data={"time": 1}).status_code == 400
++
++
+ # ---------------------------------------------------------------- ex 2 resolution
+ def test_resolution_keeps_aspect(sample, tmp_path):
+     r = client.post("/video/resolution", files=up(sample), data={"width": 160})
