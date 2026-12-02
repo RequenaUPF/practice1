@@ -1,0 +1,51 @@
+{
+    "stream_id": "1b739632dbf4",
+    "master": "/streams/1b739632dbf4/master.m3u8",
+    "player": "/ui/player.html?src=/streams/1b739632dbf4/master.m3u8",
+    "renditions": [
+        {
+            "rendition": "1080p",
+            "file": "ladder_1080p_h264.mp4",
+            "width": 1920,
+            "height": 1080,
+            "target_bitrate": "4500k",
+            "maxrate": "6750k",
+            "real_kbps": 5307.5,
+            "bytes": 13290772,
+            "codec": "h264"
+        },
+        {
+            "rendition": "720p",
+            "file": "ladder_720p_h264.mp4",
+            "width": 1280,
+            "height": 720,
+            "target_bitrate": "2500k",
+            "maxrate": "3750k",
+            "real_kbps": 3053.4,
+            "bytes": 7646183,
+            "codec": "h264"
+        },
+        {
+            "rendition": "480p",
+            "file": "ladder_480p_h264.mp4",
+            "width": 854,
+            "height": 480,
+            "target_bitrate": "1200k",
+            "maxrate": "1800k",
+            "real_kbps": 1583.5,
+            "bytes": 3965251,
+            "codec": "h264"
+        },
+        {
+            "rendition": "360p",
+            "file": "ladder_360p_h264.mp4",
+            "width": 640,
+            "height": 360,
+            "target_bitrate": "700k",
+            "maxrate": "1050k",
+            "real_kbps": 918.2,
+            "bytes": 2299327,
+            "codec": "h264"
+        }
+    ]
+}

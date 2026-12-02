@@ -14,10 +14,11 @@
     <section class="card"><div id="player"></div></section>
   </main>
   <script>
-    // P2 ex 5: /ui/player.html?src=/streams/<id>/master.m3u8
-    const src = new URLSearchParams(location.search).get("src");
+    // P2 ex 5: /ui/player.html?src=/streams/<id>/master.m3u8[&buffer=4]
+    const q = new URLSearchParams(location.search);
+    const src = q.get("src");
     document.getElementById("src").textContent = src || "add ?src=<master.m3u8>";
-    if (src) mountPlayer(document.getElementById("player"), src);
+    if (src) mountPlayer(document.getElementById("player"), src, { buffer: Number(q.get("buffer")) || 0 });
   </script>
 </body>
 </html>

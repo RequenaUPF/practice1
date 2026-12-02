@@ -4,7 +4,7 @@
 /* global Hls */
 "use strict";
 
-function mountPlayer(root, src) {
+function mountPlayer(root, src, opts = {}) {
   root.innerHTML = `
     <div class="player">
       <div class="screen">
@@ -28,7 +28,10 @@ function mountPlayer(root, src) {
   };
 
   if (window.Hls && Hls.isSupported()) {
-    const hls = new Hls({ capLevelToPlayerSize: false, startLevel: 0 });
+    // opts.buffer: seconds buffered ahead (hls.js default 30). A short buffer makes the ABR
+    // react within one segment: useful to SEE the switching on a 20 s clip (ex 5 GIF).
+    const hls = new Hls({ capLevelToPlayerSize: false, startLevel: 0,
+      ...(opts.buffer ? { maxBufferLength: opts.buffer, maxMaxBufferLength: opts.buffer } : {}) });
     hls.loadSource(src);
     hls.attachMedia(videoEl);
     hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
