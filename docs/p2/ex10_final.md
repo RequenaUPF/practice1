@@ -3,7 +3,8 @@
 ## The video (3 minutes)
 - File: `Lab4/video_final/monster_api_p2.mp4` (3:00, 720p, made by the agent: see
   [`ex10_video/`](ex10_video/README.md)). Silent on purpose: add your voice-over or music.
-- Link: <!-- Marc: upload it to YouTube / Drive and paste the link. NOT to GitHub. -->
+- Link: **https://youtu.be/znt1JDag85M** (YouTube, unlisted, channel of Marc's UPF account; 720p copy
+  compressed to 3.6 MB for the upload, same content)
 - Format: trailer + tutorial in 4 chapters (GUI demo, Codec Wars with a 2x2 codec comparison
   at 500 kbps, ladder + HLS quality switching, the AI pipeline) + the bug that almost won.
 

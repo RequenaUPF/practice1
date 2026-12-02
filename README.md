@@ -54,10 +54,10 @@ python scripts/codec_wars.py videos/$B --bitrates 500k 1M 2M 4M --out evidence/p
 | 4 | endpoint + ladder with justification | `/video/ladder`, [`docs/p2/ex4_ladder.md`](docs/p2/ex4_ladder.md) |
 | 5 | GIF of the player switching quality | [`evidence/p2/ex5/player_quality_switching.gif`](evidence/p2/ex5/player_quality_switching.gif) (forced), [`player_abr_auto_throttled.gif`](evidence/p2/ex5/player_abr_auto_throttled.gif) (ABR under throttling) |
 | 6 | working demo | `/ui/`, screenshots in [`evidence/p2/ex6/`](evidence/p2/ex6/) |
-| 7 | PR with AI review + decision | [`docs/p2/ex7_pipeline/`](docs/p2/ex7_pipeline/README.md), [`.github/workflows/`](.github/workflows/) |
+| 7 | PR with AI review + decision | [issue #1](https://github.com/RequenaUPF/practice1/issues/1) -> [PR #2](https://github.com/RequenaUPF/practice1/pull/2) (Claude implements, Copilot reviews, decision: merge), [`docs/p2/ex7_pipeline/`](docs/p2/ex7_pipeline/README.md) |
 | 8 | `git diff --stat` + metrics table | [`docs/p2/ex8_refactor.md`](docs/p2/ex8_refactor.md), [`evidence/p2/ex8/`](evidence/p2/ex8/) |
 | 9 | `AI_EVALUATION.md` with real cases | [`AI_EVALUATION.md`](AI_EVALUATION.md) |
-| 10 | 3-minute video + one-page reflection (Marc, no AI) | [`docs/p2/ex10_final.md`](docs/p2/ex10_final.md), how the video was made: [`docs/p2/ex10_video/`](docs/p2/ex10_video/README.md) |
+| 10 | 3-minute video + one-page reflection (Marc, no AI) | **[video](https://youtu.be/znt1JDag85M)**, [`docs/p2/ex10_final.md`](docs/p2/ex10_final.md), how the video was made: [`docs/p2/ex10_video/`](docs/p2/ex10_video/README.md) |
 | Bonus | AV1 speedrun / ladder leaderboard | search script ([`scripts/bonus.py`](scripts/bonus.py)), tested with PSNR; **not submitted**: the challenges are judged on VMAF, which could not be measured |
 
 ## Results in one view (BBB 1080p, first 20 s)

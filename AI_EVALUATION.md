@@ -82,6 +82,18 @@ Every case below is real and has a commit, a file or a log line behind it.
   so the tests would not have caught it: regression test added
   (`test_gop_reencode_of_an_upload`).
 
+### F9. It claimed what it had not proven (ex 7)
+- The first DASH commit said "aligned segments" and the PR said "same segment duration for
+  all"; the test only read the duration attribute of the MPD. GitHub Copilot, as the second
+  reviewer, called it out ("segment alignment is assumed, not enforced"). The claim turned
+  out to be true, but only after a new test downloaded every segment of every rung and checked
+  that each one starts with an I frame. Copilot also caught two other test gaps (no-audio
+  input, one rung). Lesson for the pipeline: the implementer's description of its own PR is
+  not evidence.
+- The reviewer was not reliable either: 3 of its 11 findings were wrong (a PROMPTS.md entry it
+  could not see because it only read the diff, limits that already existed, a "partial
+  output" path that cannot happen). See `evidence/p2/ex7/review_triage.md`.
+
 ## Where it shined
 - **Reading the existing repo before writing:** reused `input_args`, `probe`, `video_info`,
   `get_video`, `heavy`, the job-folder protocol and the test fixtures instead of reinventing

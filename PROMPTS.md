@@ -89,8 +89,12 @@ task with it (ex 2) and its bugs: [`first_task_log.md`](docs/p2/ex1_agent/first_
   `POST /video/dash`, 2 tests, real MPD on BBB in `evidence/p2/ex7/`. Log:
   [`evidence/p2/ex7/agent_log.md`](evidence/p2/ex7/agent_log.md).
 - Review by a second AI: the agent tried to send the diff to Gemini through Marc's browser;
-  the sandbox blocked it (sending repo code to an external service from Marc's account).
-  The exact review prompt is in [`review_prompt.md`](docs/p2/ex7_pipeline/review_prompt.md).
+  the sandbox blocked it. After Marc's second prompt (*"Tens accés a GitHub... també ets capaç
+  de fer els push"*) it pushed `main` and the branch with GitHub Desktop, opened issue #1 and
+  PR #2, and got the review from **GitHub Copilot Chat** on PR #2 (verdict REQUEST CHANGES,
+  11 findings). Second round: 7 accepted (6 new tests, `fmt` as Literal), 1 partly, 3
+  rejected with evidence; 154 tests green. Decision MERGE posted on the PR; follow-up issue #3
+  for two older defects. The merge click itself was blocked by the agent's sandbox: Marc's.
 
 ## Ex 8 - Refactor with AI
 [`docs/p2/ex8_refactor.md`](docs/p2/ex8_refactor.md): complexity -7 %, complex functions 4 -> 1,
