@@ -35,6 +35,11 @@ def ffmpeg(args, timeout=60):
     return _run("ffmpeg", args, timeout)[1]
 
 
+def ffmpeg_stdout(args, timeout=60):
+    """Run ffmpeg and return what it prints on stdout (e.g. `-filters`, `-encoders`)."""
+    return _run("ffmpeg", args, timeout)[0]
+
+
 def ffprobe(args, timeout=60):
     """Run ffprobe with `args` (add `-of json`) and return the parsed JSON it prints."""
     out = _run("ffprobe", ["-v", "error", "-of", "json"] + list(args), timeout)[0]
