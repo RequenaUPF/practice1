@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from services.ffmpeg_runner import ffmpeg, ffmpeg_stdout
+from services.ffmpeg_runner import ffmpeg, ffmpeg_stdout, ffprobe
 from services.video import TIMEOUT, input_args, probe, video_info
 
 
@@ -163,8 +163,12 @@ def quality(reference, distorted, workdir, vmaf=None, subsample=1):
     w, h = ref_info["width"], ref_info["height"]
     log = Path(workdir) / ("vmaf_%d.json" % time.monotonic_ns())
     split = 3 if vmaf else 2
-    graph = ("[0:v]scale=%d:%d:flags=bicubic,format=yuv420p,setpts=PTS-STARTPTS,split=%d%s;"
-             "[1:v]format=yuv420p,setpts=PTS-STARTPTS,split=%d%s;"
+    # setpts=N/FRAME_RATE/TB: pair frames by NUMBER, not by timestamp. The metric filters
+    # sync their inputs by timestamp, and an MKV reference (1 ms time base: 0.033 s) never
+    # matches an MP4 (exact 1/30 s): frames were paired with their neighbour and H.265/AV1
+    # got ~31 dB at every bitrate (bug found in the first Codec Wars run, ex 3).
+    graph = ("[0:v]scale=%d:%d:flags=bicubic,format=yuv420p,setpts=N/FRAME_RATE/TB,split=%d%s;"
+             "[1:v]format=yuv420p,setpts=N/FRAME_RATE/TB,split=%d%s;"
              "[d0][r0]psnr[o0];[d1][r1]ssim[o1]"
              % (w, h, split, "".join("[d%d]" % i for i in range(split)),
                 split, "".join("[r%d]" % i for i in range(split))))
@@ -188,6 +192,14 @@ def quality(reference, distorted, workdir, vmaf=None, subsample=1):
     return result
 
 
+def count_frames(path):
+    """Real number of video frames (MKV has no nb_frames in its header, and duration x fps is
+    only an estimate). Counts packets: no decoding needed."""
+    data = ffprobe(["-select_streams", "v:0", "-count_packets",
+                    "-show_entries", "stream=nb_read_packets", path], timeout=TIMEOUT)
+    return int(data["streams"][0]["nb_read_packets"])
+
+
 # ------------------------------------------------------------------ ex 3: codec wars
 def codec_wars(src, workdir, bitrate="2M", codecs=CONVERT_CODECS, start=0.0,
                duration=20.0, vmaf=None, keep_files=False):
@@ -200,8 +212,7 @@ def codec_wars(src, workdir, bitrate="2M", codecs=CONVERT_CODECS, start=0.0,
     ffmpeg(input_args(src, start, duration) + ["-map", "0:v:0", "-c:v", "ffv1",
                                                "-pix_fmt", "yuv420p", ref], timeout=TIMEOUT)
     info = video_info(probe(ref))
-    # MKV has no frame count in its header: duration x fps
-    frames = info["video"]["nb_frames"] or round(info["duration_s"] * info["video"]["fps"])
+    frames = count_frames(ref)
     rows = []
     for name in codecs:
         codec = CODECS[name]

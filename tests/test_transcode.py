@@ -114,6 +114,19 @@ def test_quality_of_identical_videos_is_perfect(clip, tmp_path):
     assert q["ssim"] == 1.0 and q["psnr_y"] > 60       # ffmpeg prints inf (or very high)
 
 
+def test_quality_pairs_frames_by_number_not_timestamp(clip, tmp_path):
+    """Regression (ex 3, first Codec Wars run): an MP4 compared with an MKV reference got
+    ~31 dB at any bitrate because frames were paired by (rounded) timestamps."""
+    ref = tmp_path / "ref.mkv"
+    ffmpeg(["-i", clip, "-map", "0:v", "-c:v", "ffv1", "-pix_fmt", "yuv420p", ref])
+    good = transcode.convert(ref, tmp_path / "g.mp4", "h265", bitrate="3M", audio=False)
+    bad = transcode.convert(ref, tmp_path / "b.mp4", "h265", bitrate="60k", audio=False)
+    q_good = transcode.quality(ref, good, tmp_path, vmaf=False)
+    q_bad = transcode.quality(ref, bad, tmp_path, vmaf=False)
+    assert q_good["psnr_y"] > 40 and q_good["psnr_y"] > q_bad["psnr_y"] + 5
+    assert transcode.count_frames(ref) == 60
+
+
 def test_filter_list_parser():
     text = " ... libvmaf          VV->V      Calculate the VMAF\n T.C psnr  VV->V  x\n"
     assert transcode._filters_from_text(text) == {"libvmaf", "psnr"}
