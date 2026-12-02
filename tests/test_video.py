@@ -339,6 +339,13 @@ def test_gop_reencode_with_b(library):
     assert 1 <= j["max_consecutive_b"] <= 3
 
 
+def test_gop_reencode_of_an_upload(sample):
+    """P2 ex 8 regression: the input must be read once (an upload cannot be read twice)."""
+    r = client.post("/video/gop", files=up(sample), data={"gop": 10, "bframes": 0})
+    assert r.status_code == 200, r.text
+    assert r.json()["sequence"].startswith("IPPPPPPPPPI")
+
+
 def test_gop_trim_needs_reencode(library):
     r = client.post("/video/gop", data={"source": "sample.mp4", "duration": 1})
     assert r.status_code == 422
