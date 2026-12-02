@@ -1,8 +1,24 @@
 # AI_CONTEXT.md
 
 Context for AI coding agents working on this repo. Read it before changing anything.
-`CLAUDE.md` and `AGENTS.md` only point here. (This file is itself the deliverable of S2 ex 1;
-a new endpoint is **not** "ex 1": only label code with an exercise number when told to.)
+`CLAUDE.md` and `AGENTS.md` only point here. (This file was the deliverable of S2 ex 1 and was
+improved in P2 ex 1: see `docs/p2/ex1_agent/`. Only label code with an exercise number when
+told to, and say which lab: "Ex 2 (P2)" is not "Ex 2" of S2.)
+
+## Hard rules (P2 ex 1: learned from the S2 agent logs)
+
+1. **Never** `git push`, never open PRs or issues yourself unless the task says so: Marc decides.
+2. **Never** commit videos or anything under `videos/` (except its README). Evidence goes to
+   `evidence/p2/exN/` (JSON, text, PNG, small GIF < 5 MB).
+3. **Never** write the analysis of P2 ex 3 or the reflection of P2 ex 10: the course says they
+   are written by Marc without AI. Leave a clearly marked placeholder and stop.
+4. Run `pytest` and `pycodestyle app services tests scripts` before saying "done", and paste the
+   last lines of their output in your final message. "Should work" is not a result.
+5. Verify media by probing the output (codec, size, frames, keyframes), not by the status code.
+6. Do not invent numbers in docs: every figure in README / evidence comes from a command you ran
+   (say which one). If you could not run something (no libvmaf, no Docker), write that.
+7. One commit per exercise or fix; message `Ex<N> (P2): ...`; add the agent log to
+   `PROMPTS.md`.
 
 ## What this is
 
@@ -12,6 +28,10 @@ wraps image and video coding experiments:
 - **S1/P1** (done, do not break): mini-JPEG, colour conversion, JPEG vs JPEG2000 "battle".
 - **S2** (MPEG-4 lab): `/video/*` endpoints on Big Buck Bunny (resolution, chroma subsampling,
   ffprobe info, 4-track MP4, track counter, motion vectors, YUV histogram, GOP explorer).
+- **P2** (Codec Wars & the Monster API, the final chapter): codec converter (VP8, VP9, H.265,
+  AV1), Codec Wars experiment (time / size / VMAF), encoding ladder, HLS packaging + player,
+  background jobs with progress and a GUI at `/ui/`. Code: `services/transcode.py`,
+  `app/routes/transcode.py`, `app/jobs.py`, `app/static/`.
 
 ## Architecture
 
@@ -33,6 +53,9 @@ client --HTTP:8000--> api (FastAPI, no ffmpeg installed)
 | `app/uploads.py` | image input (P1) | |
 | `app/limits.py` | 413 before reading the body: 20 MB images, 200 MB `/video/*`, 1 MB JSON | |
 | `app/concurrency.py` | `heavy(fn, *args)`: blocking work in a thread, max 4 at once, else 503 | |
+| `services/transcode.py` | P2: `Codec` objects (`CODECS`), `convert`, `codec_wars`, `encode_ladder`, `package_hls`, `quality` | reuse `Codec.args`, never hardcode encoder flags in a new function |
+| `app/jobs.py` | P2: background jobs + progress (`-progress` file) for the GUI | in-memory, one process |
+| `app/static/` | P2: GUI (`index.html`) and HLS player (`player.js`, hls.js from a CDN) | no build step |
 | `tests/` | pytest + FastAPI `TestClient` | |
 | `videos/` | Big Buck Bunny and outputs, **never committed** | |
 
@@ -78,6 +101,22 @@ async def thing(file: UploadFile | None = _file(), source: str | None = _source(
 - Re-encodes: `services.video.X264` (`libx264 -preset veryfast`) + `-crf`, `-pix_fmt yuv420p`,
   `-movflags +faststart`. Trims: `trim_args(start, duration)` before `-i`.
 
+## P2: how transcoding is organised
+
+- Add a codec = add one `Codec(...)` entry to `CODECS` (encoder, container, speed knobs). Every
+  feature (convert, codec wars, ladder) picks it up. VP8/VP9 go in WebM + Opus; H.264/H.265/AV1
+  in MP4 + AAC (`Codec.audio_args`). H.265 in MP4 needs `-tag:v hvc1` (Safari).
+- Long work for the GUI goes through `app/jobs.py` (`jobs.submit(job, fn)`), with
+  `progress_file=job.progress_file` passed down to ffmpeg; not through `heavy()`.
+- HLS: renditions must share a fixed GOP = `fps * segment_s` (`Codec.args(gop=...)`), then
+  `package_hls` cuts them with `-c copy`. Outputs live in `DATA_DIR/streams/<id>/` (served at
+  `/streams`) and are deleted after 1 h.
+- VMAF: the `libvmaf` filter is **not** in Ubuntu's ffmpeg. `transcode.has_vmaf()` checks it;
+  `quality()` then returns `vmaf: None` and still gives PSNR-Y / SSIM. The FFmpeg container
+  is built from a static ffmpeg with libvmaf (ffmpeg/Dockerfile).
+- libvmaf input order: distorted first, reference second. Scale the distorted video back to
+  the reference size before comparing.
+
 ## Conventions
 
 - Python 3.10+, PEP8 with max line length **100** (`pycodestyle app services tests scripts`).
@@ -114,3 +153,16 @@ pycodestyle app services tests scripts
 - `-ss` before `-i` + re-encode = fast and frame-accurate; with `-c copy` the cut snaps to a
   keyframe.
 - Windows checkout: `*.sh` must stay LF (`.gitattributes`), or the worker fails in Docker.
+- `ffmpeg -filters` / `-encoders` print on **stdout**: use `ffmpeg_stdout()`, `ffmpeg()` returns
+  stderr (P2 ex 2).
+- FFV1 in MKV has no `nb_frames`: compute frames as duration x fps (P2 ex 3).
+- libvpx `-crf` alone is capped VBR: constant quality needs `-b:v 0` too.
+- libvpx-vp9 without `-row-mt 1` uses one thread per tile column: very slow on 1080p.
+- HLS with MPEG-TS only carries H.264 in practice; use fMP4 segments (`-hls_segment_type fmp4`)
+  for H.265 / AV1.
+
+## Reusable commands (`.claude/commands/`)
+
+`/new-endpoint`, `/evidence`, `/review-diff`, `/exercise-log`: prompts we used more than twice
+in S2, now one command each. Claude Code reads them from `.claude/commands/`; other agents can
+read the same markdown files.

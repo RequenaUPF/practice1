@@ -20,3 +20,11 @@ videos/*
 *.ac3
 *.aac
 *.zip
+# P2: HLS outputs, ladders and job folders never go to git
+streams/
+*.m3u8
+*.m4s
+*.mpd
+*.ts
+*.mkv
+*.gif.tmp
