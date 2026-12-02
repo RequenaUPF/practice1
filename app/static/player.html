@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HLS player - the Monster API</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+  <script src="player.js"></script>
+</head>
+<body>
+  <header><h1>Monster <span>Player</span></h1><p id="src"></p></header>
+  <main style="grid-template-columns: 1fr">
+    <section class="card"><div id="player"></div></section>
+  </main>
+  <script>
+    // P2 ex 5: /ui/player.html?src=/streams/<id>/master.m3u8
+    const src = new URLSearchParams(location.search).get("src");
+    document.getElementById("src").textContent = src || "add ?src=<master.m3u8>";
+    if (src) mountPlayer(document.getElementById("player"), src);
+  </script>
+</body>
+</html>

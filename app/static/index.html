@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Monster API - Codec Wars</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+  <script src="player.js"></script>
+</head>
+<body>
+<!-- P2 ex 6: GUI of the monster API. Upload a video (or pick one of the server), choose a
+     codec or a ladder, watch the progress, play the result. Talks only to the API's own
+     endpoints: /video/library, /jobs/convert, /jobs/hls, /jobs/{id}, /video/codec-wars. -->
+<header>
+  <h1>The <span>Monster</span> API</h1>
+  <p>Codec Wars · transcoding · adaptive streaming</p>
+</header>
+<main>
+  <section class="card">
+    <h2>1 · Video</h2>
+    <div class="tabs" id="srcTabs">
+      <button data-src="library" class="on">Server library</button>
+      <button data-src="upload">Upload</button>
+    </div>
+    <div id="srcLibrary"><select id="library"></select></div>
+    <div id="srcUpload" class="hidden"><input type="file" id="file" accept="video/*">
+      <div class="hint">max 200 MB</div></div>
+    <div class="row">
+      <div><label>Start (s)</label><input id="start" type="number" min="0" value="0"></div>
+      <div><label>Duration (s, empty = all)</label><input id="duration" type="number" min="1" value="20"></div>
+    </div>
+
+    <h2 style="margin-top:20px">2 · What</h2>
+    <div class="tabs" id="modeTabs">
+      <button data-mode="convert" class="on">Codec</button>
+      <button data-mode="hls">Ladder → HLS</button>
+      <button data-mode="wars">Codec Wars</button>
+    </div>
+    <div id="modeConvert">
+      <label>Codec</label>
+      <select id="codec">
+        <option value="vp8">VP8 · WebM</option><option value="vp9" selected>VP9 · WebM</option>
+        <option value="h265">H.265 · MP4</option><option value="av1">AV1 · MP4</option>
+        <option value="h264">H.264 · MP4 (baseline)</option>
+      </select>
+      <div class="row">
+        <div><label>Bitrate (empty = CRF)</label><input id="bitrate" placeholder="e.g. 1M"></div>
+        <div><label>Height (optional)</label><input id="height" type="number" step="2" placeholder="720"></div>
+      </div>
+      <div class="hint">H.265 plays only in Safari / Edge; the others in any modern browser.</div>
+    </div>
+    <div id="modeHls" class="hidden">
+      <label>Ladder (height:bitrate)</label><input id="ladder" value="1080:4500k,720:2500k,480:1200k,360:700k">
+      <div class="row">
+        <div><label>Codec</label><select id="lcodec"><option>h264</option><option>h265</option><option>av1</option></select></div>
+        <div><label>Segment (s)</label><input id="segment" type="number" min="1" max="10" value="4"></div>
+      </div>
+    </div>
+    <div id="modeWars" class="hidden">
+      <div class="row">
+        <div><label>Bitrate (same for all)</label><input id="wbitrate" value="1M"></div>
+        <div><label>Codecs</label><input id="wcodecs" value="vp8,vp9,h265,av1"></div>
+      </div>
+      <div class="hint">Synchronous and slow: keep the duration short (≤ 20 s).</div>
+    </div>
+    <button class="go" id="go">Transcode</button>
+  </section>
+
+  <section class="card">
+    <h2>3 · Result</h2>
+    <div class="status"><span id="stage">Idle</span><span id="pct"></span></div>
+    <div class="bar"><div id="bar"></div></div>
+    <div id="result" style="margin-top:16px"></div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let srcMode = "library", mode = "convert";
+
+fetch("/video/library").then((r) => r.json()).then((d) => {
+  $("library").innerHTML = d.videos.map((v) => `<option>${v}</option>`).join("") ||
+    "<option disabled>no videos in videos/</option>";
+});
+
+function tabs(el, attr, cb) {
+  el.addEventListener("click", (e) => {
+    const v = e.target.dataset[attr];
+    if (!v) return;
+    el.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === e.target));
+    cb(v);
+  });
+}
+tabs($("srcTabs"), "src", (v) => {
+  srcMode = v;
+  $("srcLibrary").classList.toggle("hidden", v !== "library");
+  $("srcUpload").classList.toggle("hidden", v !== "upload");
+});
+tabs($("modeTabs"), "mode", (v) => {
+  mode = v;
+  $("modeConvert").classList.toggle("hidden", v !== "convert");
+  $("modeHls").classList.toggle("hidden", v !== "hls");
+  $("modeWars").classList.toggle("hidden", v !== "wars");
+  $("go").textContent = { convert: "Transcode", hls: "Build ladder + stream", wars: "Fight!" }[v];
+});
+
+function form() {
+  const f = new FormData();
+  if (srcMode === "upload") {
+    if (!$("file").files[0]) throw new Error("choose a file");
+    f.append("file", $("file").files[0]);
+  } else f.append("source", $("library").value);
+  f.append("start", $("start").value || 0);
+  if ($("duration").value) f.append("duration", $("duration").value);
+  if (mode === "convert") {
+    f.append("codec", $("codec").value);
+    if ($("bitrate").value) f.append("bitrate", $("bitrate").value);
+    if ($("height").value) f.append("height", $("height").value);
+  } else if (mode === "hls") {
+    f.append("ladder", $("ladder").value);
+    f.append("codec", $("lcodec").value);
+    f.append("segment_s", $("segment").value);
+  } else {
+    f.append("bitrate", $("wbitrate").value);
+    f.append("codecs", $("wcodecs").value);
+  }
+  return f;
+}
+
+function setProgress(pct, text, err) {
+  $("bar").style.width = `${pct}%`;
+  $("pct").textContent = pct ? `${pct.toFixed(0)} %` : "";
+  $("stage").textContent = text;
+  $("stage").className = err ? "err" : "";
+}
+
+// XHR (not fetch) so the upload itself also has a progress bar
+function post(url, body) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", url);
+    x.upload.onprogress = (e) => e.lengthComputable &&
+      setProgress(100 * e.loaded / e.total, "Uploading...");
+    x.onload = () => {
+      let d; try { d = JSON.parse(x.responseText); } catch { d = {}; }
+      x.status < 300 ? resolve(d) : reject(new Error(fmtErr(d.detail) || x.statusText));
+    };
+    x.onerror = () => reject(new Error("network error"));
+    x.send(body);
+  });
+}
+const fmtErr = (d) => Array.isArray(d) ? d.map((e) => `${e.loc.at(-1)}: ${e.msg}`).join("; ") : d;
+
+async function poll(id) {
+  for (;;) {
+    const j = await (await fetch(`/jobs/${id}`)).json();
+    const label = j.status === "queued" ? "Queued (waiting for a free worker)"
+      : `${j.stage_name || j.status} · stage ${j.stage}/${j.stages} · ${j.elapsed_s} s`;
+    setProgress(j.percent, label);
+    if (j.status === "done") return j;
+    if (j.status === "error") throw new Error(j.error);
+    await new Promise((r) => setTimeout(r, 700));
+  }
+}
+
+function showConvert(j) {
+  const r = j.result;
+  $("result").innerHTML = `
+    <video controls autoplay muted src="${r.url}"></video>
+    <p>${r.codec.toUpperCase()} · ${(r.bytes / 1048576).toFixed(2)} MB · ${j.elapsed_s} s ·
+       <a href="${r.url}" download="${r.file}">download</a></p>`;
+}
+
+function showHls(j) {
+  const r = j.result;
+  $("result").innerHTML = `<div id="player"></div>
+    <table><tr><th>Rendition</th><th>Size</th><th>Target</th><th>Real kbps</th><th>MB</th></tr>
+    ${r.renditions.map((x) => `<tr><td>${x.rendition}</td><td>${x.width}x${x.height}</td>
+      <td>${x.target_bitrate}</td><td>${x.real_kbps}</td><td>${(x.bytes / 1048576).toFixed(2)}</td></tr>`).join("")}
+    </table><p><a href="${r.player}" target="_blank">open the player alone</a> ·
+    master playlist: <a href="${r.master}">${r.master}</a></p>`;
+  mountPlayer($("player"), r.master);
+}
+
+function showWars(d) {
+  $("result").innerHTML = `<table><tr><th>Codec</th><th>Time (s)</th><th>fps</th><th>KB</th>
+    <th>kbps</th><th>VMAF</th><th>PSNR-Y</th><th>SSIM</th></tr>
+    ${d.results.map((r) => `<tr><td>${r.label}</td><td>${r.encode_s}</td><td>${r.fps}</td>
+      <td>${(r.bytes / 1024).toFixed(0)}</td><td>${r.real_kbps}</td><td>${r.vmaf ?? "-"}</td>
+      <td>${r.psnr_y}</td><td>${r.ssim}</td></tr>`).join("")}</table>
+    <p class="hint">${d.width}x${d.height}, ${d.frames} frames.
+    ${d.vmaf_available ? "" : "VMAF needs an ffmpeg built with libvmaf (see ffmpeg/Dockerfile)."}</p>`;
+}
+
+$("go").addEventListener("click", async () => {
+  $("go").disabled = true;
+  $("result").innerHTML = "";
+  try {
+    if (mode === "wars") {
+      setProgress(0, "Encoding 4 codecs and measuring (this takes a while)...");
+      const d = await post("/video/codec-wars", form());
+      setProgress(100, "Done");
+      showWars(d);
+    } else {
+      const job = await post(mode === "convert" ? "/jobs/convert" : "/jobs/hls", form());
+      const j = await poll(job.id);
+      setProgress(100, `Done in ${j.elapsed_s} s`);
+      (mode === "convert" ? showConvert : showHls)(j);
+    }
+  } catch (e) {
+    setProgress(0, e.message, true);
+  } finally {
+    $("go").disabled = false;
+  }
+});
+</script>
+</body>
+</html>
