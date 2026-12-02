@@ -1,7 +1,100 @@
 # PROMPTS.md
 
-S2 first (AI policy: **AI coding agents, deliver the agent logs**), then P1 unchanged
-([jump to P1](#p1---prompts-and-fixes)).
+P2 first (AI policy: **AI pipelines & agents, you evaluate what they build**), then S2 and P1
+unchanged.
+
+# P2 - Codec Wars & the Monster API: agent log
+
+AI policy of P2: **AI pipelines & agents, you evaluate what they build**. The evaluation is
+[`AI_EVALUATION.md`](AI_EVALUATION.md); this is the log.
+
+## How P2 was made
+
+**Agent:** Claude Code (Claude Opus 5.5) as a coding agent on this repo, in a Linux sandbox
+(2 CPUs, Python 3.13, ffmpeg 6.1.1 with libvpx, libx265, libaom, SVT-AV1 but **no libvmaf**,
+no Docker), 2 December 2026. It could use Marc's Chrome (to read the statement slides) and
+Marc's local folder `Video/Labs/Lab4`.
+
+**Marc's prompt** (Catalan, verbatim):
+
+> "este xat se dira "lab 2 video". C:\...\Video\Labs\Lab4 <link to the slides>
+> Fes el que et demana les instruccions d'aquest lab i guarda-ho a la carpeta local que t'he donat."
+
+**How the agent worked:** read the 19 slides through Marc's Chrome (the link was not
+public); copied the S2 repo with its git history (statement: "keep building on your S2 repo");
+improved the agent setup first (ex 1) and used it for the rest; one `services/transcode.py`
+module shared by ex 2-5; tests with a synthetic clip for every endpoint; then the real
+measurements on the first 20 s of BBB; screenshots and GIFs of the GUI and the player with a
+headless Chrome against the running API. It stopped at placeholders for the two parts that
+must be written without AI (ex 3 analysis, ex 10 reflection) and for the parts that need Marc's
+accounts (ex 7: GitHub secrets, issue, merge decision; ex 10: the video).
+
+## Ex 1 - Level up your agent
+Setup changes and why: [`docs/p2/ex1_agent/README.md`](docs/p2/ex1_agent/README.md). First
+task with it (ex 2) and its bugs: [`first_task_log.md`](docs/p2/ex1_agent/first_task_log.md).
+
+## Ex 2 - Codec converter
+- Prompt: Marc's prompt above + the slide ("convert any input video into VP8, VP9, H.265 and
+  AV1; let your agent build it, you review it").
+- Agent did: `Codec` dataclass + `CODECS` (VP8/VP9 WebM+Opus, H.265 `hvc1`/AV1 MP4+AAC),
+  `convert()`, `POST /video/convert`, 4 parametrised tests probing codec, pix_fmt and audio codec.
+- Fixed: stdout/stderr bug in the filter detection (F3 in AI_EVALUATION); tests with a 120p
+  rung below the API's own limit (F5).
+- Still for Marc to review: the encoder presets (speed vs quality) in `CODECS`.
+
+## Ex 3 - Codec Wars
+- Agent did: `codec_wars()` + `quality()` (VMAF if available, PSNR-Y, SSIM) +
+  `scripts/codec_wars.py` (4 codecs x 4 bitrates, JSON, table, 3-panel chart) +
+  `POST /video/codec-wars`; libvmaf static ffmpeg in `ffmpeg/Dockerfile`.
+- **3 full runs** were needed: (1) timings contaminated by the agent running tests at the
+  same time (F2); (2) quality metric pairing frames by timestamp: H.265/AV1 stuck at ~31 dB
+  (F1, the serious one; buggy output kept in `evidence/p2/ex9/`); (3) valid.
+- Not done by the agent (course rule): the analysis "when is AV1 worth it?". VMAF column empty
+  until the script runs with the libvmaf container.
+
+## Ex 4 - Encoding ladder
+- Agent did: `Rendition` + `DEFAULT_LADDER` + `encode_ladder()` (reuses `Codec.args` with
+  VBV and fixed GOP), `parse_ladder()`, `POST /video/ladder` (ZIP), justification with
+  measured quality per rung and a convex-hull check that partly argues *against* the chosen
+  ladder for this clip ([`docs/p2/ex4_ladder.md`](docs/p2/ex4_ladder.md)).
+
+## Ex 5 - Stream it
+- Agent did: `package_hls()` (fMP4 segments, `-c copy`, master playlist with
+  BANDWIDTH/AVERAGE-BANDWIDTH/RESOLUTION/CODECS), `POST /video/hls`, `/streams` static mount,
+  hls.js player with rendition buttons, current-rendition badge and switch log.
+- Verified: segment boundaries start with I frames in every rendition; GIFs recorded with
+  headless Chrome: forced switching, and ABR switching under DevTools throttling (the first
+  ABR attempt showed little switching on a 20 s clip: a `buffer` option was added to the
+  player to make ABR react within one segment).
+- Known: 1-frame last segment on the 20 s cut (see ex 4 doc).
+
+## Ex 6 - GUI
+- Agent did: background jobs (`app/jobs.py`, progress from ffmpeg's `-progress` file, which
+  also works through the shared volume in Docker), `POST /jobs/convert`, `POST /jobs/hls`,
+  `GET /jobs/{id}[/file]`, single-page GUI `/ui/` (no build step), 9 tests.
+- Verified: headless Chrome drove the GUI end to end (AV1 1M job with progress bar, then a
+  3-rung HLS job), screenshots in `evidence/p2/ex6/`.
+
+## Ex 7 - AI pipeline
+- Agent did: the issue (MPEG-DASH output, with acceptance criteria), workflow
+  `ai-implement.yml` (Claude Code Action on the label `ai-implement`) and `ai-review.yml`
+  (Gemini CLI action reviews every PR), setup instructions.
+- **Not run** (needs Marc's API keys in the repo secrets and pushing to GitHub). Marc: create
+  the issue, collect the PR + review links and write the merge decision in
+  [`docs/p2/ex7_pipeline/README.md`](docs/p2/ex7_pipeline/README.md).
+
+## Ex 8 - Refactor with AI
+[`docs/p2/ex8_refactor.md`](docs/p2/ex8_refactor.md): complexity -7 %, complex functions 4 -> 1,
+lines -2; first pass made the code longer (F6); one bug introduced and caught by the tests.
+
+## Ex 9 - Evaluate your agent
+[`AI_EVALUATION.md`](AI_EVALUATION.md), written by the agent about itself from the session
+log, commits and evidence files. Marc should check it against his own impression.
+
+## Ex 10 - Final video
+Template only: [`docs/p2/ex10_final.md`](docs/p2/ex10_final.md).
+
+---
 
 # S2 - MPEG-4 lab: agent log
 

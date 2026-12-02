@@ -1,9 +1,89 @@
-# practice1 - JPEG as a Service + S2 MPEG-4 lab
+# practice1 - the Monster API (S1 -> P1 -> S2 -> P2)
 
 *Sistemes de Codificació d'Àudio i Vídeo* (UPF, 2026). One repo that grows lab by lab:
-S1 (mini-JPEG) -> P1 (the same code behind a FastAPI API in two Docker containers) -> **S2
-(MPEG-4 lab: new `/video/*` endpoints on Big Buck Bunny)**. The S2 part comes first below; the
-P1 README follows unchanged after it ([jump to P1](#p1---jpeg-as-a-service)).
+S1 (mini-JPEG) -> P1 (the same code behind a FastAPI API in two Docker containers) -> S2
+(MPEG-4 lab: `/video/*` endpoints on Big Buck Bunny) -> **P2 (Codec Wars: transcoding,
+encoding ladder, HLS streaming, GUI, AI pipelines)**. P2 comes first below, then S2 and P1
+unchanged.
+
+# P2 - Codec Wars & the Monster API (final chapter)
+
+Transcoding, adaptive streaming and AI agents on top of everything above. Built by an AI
+coding agent (Claude Code) and evaluated by Marc: agent log in [`PROMPTS.md`](PROMPTS.md#p2---codec-wars--the-monster-api-agent-log),
+evaluation in [`AI_EVALUATION.md`](AI_EVALUATION.md), context in [`AI_CONTEXT.md`](AI_CONTEXT.md).
+
+```bash
+docker compose up --build        # API + GUI on http://localhost:8000  (Swagger: /docs)
+docker compose run --rm api pytest
+```
+GUI: **http://localhost:8000/ui/** (upload or pick a server video -> codec or ladder ->
+progress bar -> play the result). The FFmpeg container is now a static ffmpeg build with
+**libvmaf** (Ubuntu's ffmpeg has none), SVT-AV1, libaom, libvpx and x265.
+
+## P2 endpoints
+
+| Ex | Method + path | In (besides `source` or `file`, `start`, `duration`) | Out |
+|---|---|---|---|
+| 2 | POST `/video/convert` | `codec` vp8 / vp9 / h265 / av1 (/ h264), `bitrate` or `crf`, `height` | WebM (VP8/VP9 + Opus) or MP4 (H.265 `hvc1` / AV1 + AAC); headers `X-Codec`, `X-Bytes`, `X-Encode-Seconds` |
+| 3 | POST `/video/codec-wars` | `bitrate` (same for all), `codecs`, `duration` (<= 20 s) | JSON: time, size, real kbps, VMAF / PSNR-Y / SSIM per codec |
+| 4 | POST `/video/ladder` | `ladder` (`1080:4500k,720:2500k,...`), `codec` h264/h265/av1, `segment_s` | ZIP: one MP4 per rung + `ladder.json` |
+| 5 | POST `/video/hls` | same as ladder | JSON: `master` playlist URL (`/streams/<id>/master.m3u8`) + `player` URL |
+| 6 | POST `/jobs/convert`, POST `/jobs/hls` | same as `/video/convert`, `/video/hls` | 202 + job id (background) |
+| 6 | GET `/jobs/{id}`, GET `/jobs/{id}/file` | - | status, %, stage / the output file |
+| 5-6 | GET `/ui/`, `/ui/player.html?src=...` | - | GUI and HLS player (hls.js) |
+
+```bash
+B=bbb_sunflower_1080p_30fps_normal.mp4
+curl -X POST localhost:8000/video/convert -F source=$B -F duration=20 -F codec=av1 -F bitrate=1M -D - -o bbb_av1.mp4
+curl -X POST localhost:8000/video/convert -F source=$B -F duration=20 -F codec=vp9 -F crf=33 -o bbb_vp9.webm
+curl -X POST localhost:8000/video/codec-wars -F source=$B -F duration=5 -F bitrate=1M
+curl -X POST localhost:8000/video/ladder -F source=$B -F duration=20 -o ladder.zip
+curl -X POST localhost:8000/video/hls -F source=$B -F duration=60 -F segment_s=4     # -> open "player"
+curl -X POST localhost:8000/jobs/convert -F source=$B -F codec=h265 -F duration=20   # -> {"id": ...}
+curl localhost:8000/jobs/<id>
+python scripts/codec_wars.py videos/$B --bitrates 500k 1M 2M 4M --out evidence/p2/ex3   # ex 3, full
+```
+
+## P2 deliverables
+
+| Ex | Deliverable | Where |
+|---|---|---|
+| 1 | improved agent setup + log of its first task | [`docs/p2/ex1_agent/`](docs/p2/ex1_agent/README.md), `AI_CONTEXT.md`, [`.claude/`](.claude/) |
+| 2 | endpoint + what the agent did and what had to be fixed | `/video/convert`, [`docs/p2/ex1_agent/first_task_log.md`](docs/p2/ex1_agent/first_task_log.md), `PROMPTS.md` |
+| 3 | table + chart + trade-off analysis (Marc, no AI) | [`docs/p2/ex3_codec_wars.md`](docs/p2/ex3_codec_wars.md), [`evidence/p2/ex3/`](evidence/p2/ex3/) |
+| 4 | endpoint + ladder with justification | `/video/ladder`, [`docs/p2/ex4_ladder.md`](docs/p2/ex4_ladder.md) |
+| 5 | GIF of the player switching quality | [`evidence/p2/ex5/player_quality_switching.gif`](evidence/p2/ex5/player_quality_switching.gif) (forced), [`player_abr_auto_throttled.gif`](evidence/p2/ex5/player_abr_auto_throttled.gif) (ABR under throttling) |
+| 6 | working demo | `/ui/`, screenshots in [`evidence/p2/ex6/`](evidence/p2/ex6/) |
+| 7 | PR with AI review + decision | [`docs/p2/ex7_pipeline/`](docs/p2/ex7_pipeline/README.md), [`.github/workflows/`](.github/workflows/) |
+| 8 | `git diff --stat` + metrics table | [`docs/p2/ex8_refactor.md`](docs/p2/ex8_refactor.md), [`evidence/p2/ex8/`](evidence/p2/ex8/) |
+| 9 | `AI_EVALUATION.md` with real cases | [`AI_EVALUATION.md`](AI_EVALUATION.md) |
+| 10 | 3-minute video + one-page reflection (Marc, no AI) | [`docs/p2/ex10_final.md`](docs/p2/ex10_final.md) |
+| Bonus | AV1 speedrun / ladder leaderboard | not attempted |
+
+## Results in one view (BBB 1080p, first 20 s)
+
+![Codec Wars](evidence/p2/ex3/codec_wars.png)
+
+Codec Wars (PSNR-Y; VMAF pending a run with libvmaf), from [`evidence/p2/ex3/table.md`](evidence/p2/ex3/table.md):
+
+| Target | VP8 | VP9 | H.265 | AV1 |
+|---|---|---|---|---|
+| 1M: real kbps / PSNR-Y / encode s | 1112 / 33.12 / 49.2 | 1326 / 37.95 / 63.9 | 1285 / 37.23 / 37.2 | 1035 / 38.26 / 46.6 |
+| 2M: real kbps / PSNR-Y / encode s | 2082 / 36.02 / 48.8 | 2373 / 40.59 / 71.2 | 2636 / 40.10 / 42.9 | 2045 / 41.14 / 48.8 |
+
+Default ladder (H.264): 1080p 4.5M / 720p 2.5M / 480p 1.2M / 360p 700k, PSNR-Y 42.1 / 36.2 /
+32.7 / 30.9 dB against the source ([`docs/p2/ex4_ladder.md`](docs/p2/ex4_ladder.md)).
+
+![GUI](evidence/p2/ex6/gui_4_hls_result.png)
+
+### Known limitations (P2)
+- VMAF numbers need the libvmaf ffmpeg of `ffmpeg/Dockerfile`; the sandbox where the agent
+  ran has none, so the committed table has PSNR-Y and SSIM only.
+- Jobs live in the memory of one uvicorn process (restart = lost jobs). HLS outputs are
+  deleted after 1 h.
+- H.265 plays in Safari/Edge only; AV1 HLS needs a browser with AV1 decoding.
+- hls.js is loaded from jsDelivr (no build step): the GUI needs internet for the player.
+
 
 # S2 - MPEG-4 lab: containers, GOP, motion vectors, AI agents
 
