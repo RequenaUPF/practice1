@@ -1,8 +1,8 @@
 # Ex 7 - triage of Copilot's review of PR #2 (by the implementing agent)
 
 Every finding of [`review_copilot.md`](review_copilot.md), checked against the code and
-the files, not answered from memory. Result: 6 accepted (code or tests changed in commit
-"Ex7 (P2, #1) review round"), 5 rejected with evidence.
+the files, not answered from memory. Result: 7 accepted, 1 partly accepted, 3 rejected with
+evidence (code or tests changed in commit "Ex7 (P2, #1) review round").
 
 | # | Copilot finding | Verdict | Evidence / change |
 |---|---|---|---|
