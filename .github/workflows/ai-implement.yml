@@ -1,0 +1,45 @@
+# P2 ex 7 - step 2 of the AI pipeline: an AI agent implements a GitHub issue and opens a PR.
+#
+# Trigger: Marc (and only a repo collaborator) adds the label `ai-implement` to an issue.
+# The agent is Claude Code (anthropics/claude-code-action). It reads AI_CONTEXT.md (rules of
+# the repo), works on a new branch, runs the tests and opens a Pull Request. It never merges.
+# Secret needed: ANTHROPIC_API_KEY (Settings -> Secrets and variables -> Actions).
+name: AI implement issue
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  implement:
+    if: github.event.label.name == 'ai-implement'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: FFmpeg + Python deps (the agent must be able to run the tests)
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          pip install -r requirements-dev.txt
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Implement GitHub issue #${{ github.event.issue.number }} of this repository:
+            "${{ github.event.issue.title }}"
+
+            ${{ github.event.issue.body }}
+
+            Rules: read AI_CONTEXT.md first and follow it (endpoint pattern, ffmpeg only through
+            services/ffmpeg_runner.py, tests that probe the output, README + PROMPTS.md entry).
+            Work on a new branch `ai/issue-${{ github.event.issue.number }}`, run
+            `pytest` and `pycodestyle app services tests scripts`, commit, push the branch and
+            open a Pull Request that says "Closes #${{ github.event.issue.number }}" and pastes
+            the last lines of the test output. Never merge, never push to main.
+          claude_args: --max-turns 60 --allowedTools "Bash,Edit,Write,Read,Glob,Grep"

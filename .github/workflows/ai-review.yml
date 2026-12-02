@@ -1,0 +1,43 @@
+# P2 ex 7 - step 3 of the AI pipeline: ANOTHER AI reviews every Pull Request automatically.
+#
+# The implementer is Claude (ai-implement.yml); the reviewer is a different model family,
+# Gemini (google-github-actions/run-gemini-cli), so the review is not the same model grading
+# its own work. It posts a review comment; Marc reads both and decides: merge or not.
+# Secret needed: GEMINI_API_KEY (free key from Google AI Studio).
+name: AI review PR
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Diff of the PR
+        run: git diff origin/${{ github.base_ref }}...HEAD > pr.diff && wc -l pr.diff
+      - uses: google-github-actions/run-gemini-cli@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          prompt: |
+            You are a strict reviewer of a university FastAPI + FFmpeg project.
+            Read AI_CONTEXT.md (the repo rules) and pr.diff (this pull request).
+            Review the diff: correctness (does it do what the PR says?), the repo rules
+            (ffmpeg only through services/ffmpeg_runner.py, no FastAPI in services/, limits on
+            every parameter, no server paths in errors, no videos committed), tests (do they
+            check the output or only the status code?), security (path traversal, unbounded
+            work). Answer in Markdown with a verdict (APPROVE / REQUEST CHANGES) and a list of
+            [blocker] / [should fix] / [nit] with file:line. Then post it on the PR with:
+            gh pr comment $PR_NUMBER --body-file <your file>
