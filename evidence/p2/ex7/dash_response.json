@@ -1,0 +1,50 @@
+{
+    "stream_id": "9f5c3ea1e94f",
+    "mpd": "/streams/9f5c3ea1e94f/manifest.mpd",
+    "renditions": [
+        {
+            "rendition": "1080p",
+            "file": "ladder_1080p_h264.mp4",
+            "width": 1920,
+            "height": 1080,
+            "target_bitrate": "4500k",
+            "maxrate": "6750k",
+            "real_kbps": 5307.7,
+            "bytes": 13291375,
+            "codec": "h264"
+        },
+        {
+            "rendition": "720p",
+            "file": "ladder_720p_h264.mp4",
+            "width": 1280,
+            "height": 720,
+            "target_bitrate": "2500k",
+            "maxrate": "3750k",
+            "real_kbps": 3053.3,
+            "bytes": 7646010,
+            "codec": "h264"
+        },
+        {
+            "rendition": "480p",
+            "file": "ladder_480p_h264.mp4",
+            "width": 854,
+            "height": 480,
+            "target_bitrate": "1200k",
+            "maxrate": "1800k",
+            "real_kbps": 1584.4,
+            "bytes": 3967715,
+            "codec": "h264"
+        },
+        {
+            "rendition": "360p",
+            "file": "ladder_360p_h264.mp4",
+            "width": 640,
+            "height": 360,
+            "target_bitrate": "700k",
+            "maxrate": "1050k",
+            "real_kbps": 918.4,
+            "bytes": 2299943,
+            "codec": "h264"
+        }
+    ]
+}
