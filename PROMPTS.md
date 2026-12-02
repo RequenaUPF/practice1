@@ -83,6 +83,15 @@ task with it (ex 2) and its bugs: [`first_task_log.md`](docs/p2/ex1_agent/first_
   the issue, collect the PR + review links and write the merge decision in
   [`docs/p2/ex7_pipeline/README.md`](docs/p2/ex7_pipeline/README.md).
 
+### Ex 7 run (local, branch `ai/issue-1-dash`)
+- Issue #1 (`docs/p2/ex7_pipeline/issue.md`) implemented by Claude Code with the prompt of
+  `ai-implement.yml`, on the branch `ai/issue-1-dash` (not merged): `package_dash()`,
+  `POST /video/dash`, 2 tests, real MPD on BBB in `evidence/p2/ex7/`. Log:
+  [`evidence/p2/ex7/agent_log.md`](evidence/p2/ex7/agent_log.md).
+- Review by a second AI: the agent tried to send the diff to Gemini through Marc's browser;
+  the sandbox blocked it (sending repo code to an external service from Marc's account).
+  The exact review prompt is in [`review_prompt.md`](docs/p2/ex7_pipeline/review_prompt.md).
+
 ## Ex 8 - Refactor with AI
 [`docs/p2/ex8_refactor.md`](docs/p2/ex8_refactor.md): complexity -7 %, complex functions 4 -> 1,
 lines -2; first pass made the code longer (F6); one bug introduced and caught by the tests.
