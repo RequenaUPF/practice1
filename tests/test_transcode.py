@@ -263,3 +263,35 @@ def test_gui_is_served():
     assert r.status_code == 200 and "Monster" in r.text
     assert "mountPlayer" in client.get("/ui/player.js").text
     assert client.get("/ui/player.html").status_code == 200
+
+
+# ---------------------------------------------------------------- ex 7 (issue #1): DASH
+def test_dash_mpd_has_one_representation_per_rung(lib):
+    import xml.etree.ElementTree as ET
+    r = client.post("/video/dash", data={"source": "clip.mp4", "ladder": "240:300k,144:150k",
+                                         "segment_s": 1})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["mpd"].endswith("/manifest.mpd") and "player" not in d
+    mpd = client.get(d["mpd"])
+    assert mpd.status_code == 200
+    ns = {"m": "urn:mpeg:dash:schema:mpd:2011"}
+    root = ET.fromstring(mpd.text)
+    sets = root.findall(".//m:AdaptationSet", ns)
+    assert len(sets) == 2                                   # video + audio
+    video_reps = sets[0].findall("m:Representation", ns)
+    assert sorted((int(x.get("width")), int(x.get("height"))) for x in video_reps) == \
+        [(192, 144), (320, 240)]
+    assert all(int(x.get("bandwidth")) > 0 for x in video_reps)
+    # one segment template, same duration for every representation = aligned segments
+    tmpl = root.findall(".//m:SegmentTemplate", ns)
+    assert {t.get("duration") and int(t.get("duration")) / int(t.get("timescale"))
+            for t in sets[0].iter("{urn:mpeg:dash:schema:mpd:2011}SegmentTemplate")} == {1.0}
+    assert tmpl
+    init = tmpl[0].get("initialization").replace("$RepresentationID$", "0")
+    assert client.get(d["mpd"].replace("manifest.mpd", init)).status_code == 200
+
+
+def test_dash_bad_ladder_is_422(lib):
+    r = client.post("/video/dash", data={"source": "clip.mp4", "ladder": "720p"})
+    assert r.status_code == 422

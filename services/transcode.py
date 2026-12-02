@@ -376,6 +376,31 @@ def package_hls(ladder_files, outdir, segment_s=4):
     return out / "master.m3u8"
 
 
+def package_dash(ladder_files, outdir, segment_s=4):
+    """Ex 7 (issue #1): the same renditions as MPEG-DASH: one MPD with a video
+    AdaptationSet (one Representation per rung) and, if the input has audio, an audio
+    AdaptationSet. `-c copy` again: the fixed GOP of the ladder gives aligned segments.
+    """
+    out = Path(outdir)
+    out.mkdir(parents=True, exist_ok=True)
+    inputs, maps = [], []
+    for i, f in enumerate(ladder_files):
+        inputs += ["-i", f["path"]]
+        maps += ["-map", "%d:v:0" % i]
+    has_audio = bool(video_info(probe(ladder_files[0]["path"]))["audio"])
+    sets = "id=0,streams=v"
+    if has_audio:
+        maps += ["-map", "0:a:0"]          # one audio track is enough: same in every rung
+        sets += " id=1,streams=a"
+    ffmpeg(inputs + maps + [
+        "-c", "copy", "-f", "dash", "-seg_duration", segment_s,
+        "-use_template", 1, "-use_timeline", 0, "-adaptation_sets", sets,
+        "-init_seg_name", "init_$RepresentationID$.m4s",
+        "-media_seg_name", "chunk_$RepresentationID$_$Number%03d$.m4s",
+        out / "manifest.mpd"], timeout=TIMEOUT)
+    return out / "manifest.mpd"
+
+
 # RFC 6381 codec strings for the master playlist (players use them to pick what they can
 # decode). H.264 High@4.0, HEVC Main, AV1 Main 8-bit; AAC-LC / Opus audio.
 HLS_CODECS = {"h264": "avc1.640028,mp4a.40.2", "h265": "hvc1.1.6.L120.90,mp4a.40.2",

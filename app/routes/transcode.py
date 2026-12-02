@@ -4,6 +4,7 @@
     POST /video/codec-wars    ex 3  the 4 codecs at the same bitrate (JSON)
     POST /video/ladder        ex 4  encoding ladder, as a ZIP of renditions + ladder.json
     POST /video/hls           ex 5  ladder packaged as HLS, played from /streams/<id>/
+    POST /video/dash          ex 7  the same ladder as MPEG-DASH (issue #1, AI pipeline)
     POST /jobs/{convert,hls}  ex 6  the same two as background jobs with progress (GUI)
     GET  /jobs/{id}[/file]    ex 6  job status / result file
 
@@ -160,23 +161,27 @@ def _public(files):
 
 
 # ------------------------------------------------------------------ ex 5
-def _make_stream(src, workdir, p: LadderParams, v: VideoIn, job=None):
-    """Ladder + HLS packaging into STREAMS_DIR/<id>/ (served at /streams/<id>/)."""
+def _make_stream(src, workdir, p: LadderParams, v: VideoIn, job=None, fmt="hls"):
+    """Ladder + HLS or DASH packaging into STREAMS_DIR/<id>/ (served at /streams/<id>/)."""
     def progress(i, n, rung):
         if job and rung is not None:
             job.set_stage(i, "encoding %s" % rung.name)
     files = transcode.encode_ladder(src, workdir, p.rungs, p.codec, 30, p.segment_s, v.start,
                                     v.duration, progress, job.progress_file if job else None)
     if job:
-        job.set_stage(len(p.rungs) - 1, "packaging HLS")
+        job.set_stage(len(p.rungs) - 1, "packaging %s" % fmt.upper())
     sid = workdir.name[:12]
-    transcode.package_hls(files, workdir / "hls", p.segment_s)
+    package = transcode.package_dash if fmt == "dash" else transcode.package_hls
+    manifest = package(files, workdir / "stream", p.segment_s).name
     cleanup_streams()
     STREAMS_DIR.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(workdir / "hls"), str(STREAMS_DIR / sid))
-    return {"stream_id": sid, "master": "/streams/%s/master.m3u8" % sid,
-            "player": "/ui/player.html?src=/streams/%s/master.m3u8" % sid,
-            "renditions": _public(files)}
+    shutil.move(str(workdir / "stream"), str(STREAMS_DIR / sid))
+    url = "/streams/%s/%s" % (sid, manifest)
+    key = "mpd" if fmt == "dash" else "master"
+    result = {"stream_id": sid, key: url, "renditions": _public(files)}
+    if fmt == "hls":
+        result["player"] = "/ui/player.html?src=" + url
+    return result
 
 
 def cleanup_streams(now=None):
@@ -199,6 +204,14 @@ async def hls(v: VideoIn = Depends(video_in), p: LadderParams = Depends(ladder_p
     with job_dir() as d:
         src = await v.path(d)
         return await heavy(_make_stream, src, d, p, v)
+
+
+@router.post("/video/dash")
+async def dash(v: VideoIn = Depends(video_in), p: LadderParams = Depends(ladder_params)):
+    """Ex 7 (P2, issue #1): the ladder packaged as MPEG-DASH (one MPD, aligned segments),
+    for dash.js / Shaka / Android players. Same inputs as /video/hls; kept 1 hour."""
+    with job_dir() as d:
+        return await heavy(_make_stream, await v.path(d), d, p, v, None, "dash")
 
 
 # ------------------------------------------------------------------ ex 6: jobs for the GUI
