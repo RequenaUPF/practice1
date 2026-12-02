@@ -28,6 +28,7 @@ progress bar -> play the result). The FFmpeg container is now a static ffmpeg bu
 | 3 | POST `/video/codec-wars` | `bitrate` (same for all), `codecs`, `duration` (<= 20 s) | JSON: time, size, real kbps, VMAF / PSNR-Y / SSIM per codec |
 | 4 | POST `/video/ladder` | `ladder` (`1080:4500k,720:2500k,...`), `codec` h264/h265/av1, `segment_s` | ZIP: one MP4 per rung + `ladder.json` |
 | 5 | POST `/video/hls` | same as ladder | JSON: `master` playlist URL (`/streams/<id>/master.m3u8`) + `player` URL |
+| 7 | POST `/video/dash` | same as ladder | JSON: `mpd` URL (`/streams/<id>/manifest.mpd`); built by the AI pipeline (issue #1) |
 | 6 | POST `/jobs/convert`, POST `/jobs/hls` | same as `/video/convert`, `/video/hls` | 202 + job id (background) |
 | 6 | GET `/jobs/{id}`, GET `/jobs/{id}/file` | - | status, %, stage / the output file |
 | 5-6 | GET `/ui/`, `/ui/player.html?src=...` | - | GUI and HLS player (hls.js) |
@@ -39,6 +40,7 @@ curl -X POST localhost:8000/video/convert -F source=$B -F duration=20 -F codec=v
 curl -X POST localhost:8000/video/codec-wars -F source=$B -F duration=5 -F bitrate=1M
 curl -X POST localhost:8000/video/ladder -F source=$B -F duration=20 -o ladder.zip
 curl -X POST localhost:8000/video/hls -F source=$B -F duration=60 -F segment_s=4     # -> open "player"
+curl -X POST localhost:8000/video/dash -F source=$B -F duration=60                    # -> "mpd"
 curl -X POST localhost:8000/jobs/convert -F source=$B -F codec=h265 -F duration=20   # -> {"id": ...}
 curl localhost:8000/jobs/<id>
 python scripts/codec_wars.py videos/$B --bitrates 500k 1M 2M 4M --out evidence/p2/ex3   # ex 3, full
