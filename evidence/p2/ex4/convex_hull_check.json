@@ -1,0 +1,30 @@
+[
+  {
+    "rung": "1080:2500k",
+    "real_kbps": 2992.8,
+    "vmaf": null,
+    "psnr_y": 39.18,
+    "ssim": 0.9813
+  },
+  {
+    "rung": "720:1200k",
+    "real_kbps": 1469.5,
+    "vmaf": null,
+    "psnr_y": 34.76,
+    "ssim": 0.9598
+  },
+  {
+    "rung": "480:700k",
+    "real_kbps": 911.3,
+    "vmaf": null,
+    "psnr_y": 32.04,
+    "ssim": 0.9304
+  },
+  {
+    "rung": "1080:1200k",
+    "real_kbps": 1440.4,
+    "vmaf": null,
+    "psnr_y": 35.46,
+    "ssim": 0.9625
+  }
+]

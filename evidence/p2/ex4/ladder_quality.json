@@ -1,0 +1,34 @@
+[
+  {
+    "rendition": "1080p",
+    "frames_ref": 601,
+    "frames": 601,
+    "vmaf": null,
+    "psnr_y": 42.14,
+    "ssim": 0.9898
+  },
+  {
+    "rendition": "720p",
+    "frames_ref": 601,
+    "frames": 601,
+    "vmaf": null,
+    "psnr_y": 36.15,
+    "ssim": 0.9731
+  },
+  {
+    "rendition": "480p",
+    "frames_ref": 601,
+    "frames": 601,
+    "vmaf": null,
+    "psnr_y": 32.67,
+    "ssim": 0.9425
+  },
+  {
+    "rendition": "360p",
+    "frames_ref": 601,
+    "frames": 601,
+    "vmaf": null,
+    "psnr_y": 30.88,
+    "ssim": 0.9138
+  }
+]
