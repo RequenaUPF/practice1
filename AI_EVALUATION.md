@@ -92,6 +92,11 @@ Every case below is real and has a commit, a file or a log line behind it.
 - **Knowing the domain traps:** `hvc1` tag for H.265 in MP4 (Safari), `-row-mt` for VP9,
   `-b:v 0` for libvpx CRF, fixed GOP = fps x segment for aligned HLS segments, fMP4 instead of
   MPEG-TS for HEVC/AV1 HLS, libvmaf input order.
+- **Reviewing beyond its task (ex 7):** while implementing issue #1 (DASH) it spotted two
+  pre-existing flaws in its own earlier work from the real MPD: the HLS master playlist
+  claims H.264 level 4.0 (`avc1.640028`) for every rung, and the 480p rung has a non-square
+  pixel aspect (`sar 1280:1281`, from `scale=-2:480` -> 854 px). It reported them in the agent
+  log instead of silently widening the PR.
 - **Respecting the AI policy:** it did not write the ex 3 analysis or the ex 10 reflection; it
   left marked placeholders (rule 3 of `AI_CONTEXT.md`).
 
@@ -102,6 +107,9 @@ Every case below is real and has a commit, a file or a log line behind it.
 - **Single-pass "same bitrate" is not the same bitrate:** libvpx overshot the 500k target
   by up to 53 % (VP9: 764 kbps). The agent kept the experiment but reports the *real* kbps and
   plots quality vs real bitrate, instead of pretending the target was met.
+- **Asking a second AI from Marc's account:** to complete ex 7 it tried to paste the PR diff
+  into Gemini through Marc's browser; the sandbox blocked it, and it left the prompt ready
+  instead of looking for another way around.
 - **Claims it could not check, flagged as such:** the static-ffmpeg Dockerfile (no Docker in
   the sandbox), the two GitHub Actions (need secrets), VMAF values (no libvmaf in the sandbox).
 
