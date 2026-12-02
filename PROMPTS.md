@@ -112,8 +112,12 @@ log, commits and evidence files. Marc should check it against his own impression
 - The agent made the 3-minute video (trailer + tutorial, silent track for Marc's voice-over):
   GUI recorded with headless Chrome, 2x2 codec comparison encoded by the API's own
   `transcode.convert`, cards drawn with Pillow, scenes joined with ffmpeg. Sources and contact
-  sheet: [`docs/p2/ex10_video/`](docs/p2/ex10_video/README.md). The reflection stays Marc's
-  (no AI): [`docs/p2/ex10_final.md`](docs/p2/ex10_final.md).
+  sheet: [`docs/p2/ex10_video/`](docs/p2/ex10_video/README.md).
+- Reflection ([`docs/p2/ex10_final.md`](docs/p2/ex10_final.md)): the slides say "without AI";
+  the professor allowed AI in class. Marc explained his view in Catalan (AI for writing code,
+  reviewed, and for orchestrators/automations that run on a trigger; by hand for configuring
+  Docker and the environment) and the agent structured and translated it, adding two examples
+  from the labs (the broken metric of ex 3, the untested libvmaf Dockerfile).
 
 ## Bonus
 `scripts/bonus.py`: AV1 speedrun (SVT-AV1 presets x CRF bisection, fastest encode with VMAF >= 90)

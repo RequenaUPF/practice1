@@ -59,7 +59,7 @@ python scripts/codec_wars.py videos/$B --bitrates 500k 1M 2M 4M --out evidence/p
 | 7 | PR with AI review + decision | [issue #1](https://github.com/RequenaUPF/practice1/issues/1) -> [PR #2](https://github.com/RequenaUPF/practice1/pull/2) (Claude implements, Copilot reviews, decision: merge), [`docs/p2/ex7_pipeline/`](docs/p2/ex7_pipeline/README.md) |
 | 8 | `git diff --stat` + metrics table | [`docs/p2/ex8_refactor.md`](docs/p2/ex8_refactor.md), [`evidence/p2/ex8/`](evidence/p2/ex8/) |
 | 9 | `AI_EVALUATION.md` with real cases | [`AI_EVALUATION.md`](AI_EVALUATION.md) |
-| 10 | 3-minute video + one-page reflection (Marc, no AI) | **[video](https://youtu.be/znt1JDag85M)**, [`docs/p2/ex10_final.md`](docs/p2/ex10_final.md), how the video was made: [`docs/p2/ex10_video/`](docs/p2/ex10_video/README.md) |
+| 10 | 3-minute video + one-page reflection (Marc's ideas, structured by Claude; AI allowed by the professor in class) | **[video](https://youtu.be/znt1JDag85M)**, [`docs/p2/ex10_final.md`](docs/p2/ex10_final.md), how the video was made: [`docs/p2/ex10_video/`](docs/p2/ex10_video/README.md) |
 | Bonus | AV1 speedrun / ladder leaderboard | search script ([`scripts/bonus.py`](scripts/bonus.py)), tested with PSNR; **not submitted**: the challenges are judged on VMAF, which could not be measured |
 
 ## Results in one view (BBB 1080p, first 20 s)
