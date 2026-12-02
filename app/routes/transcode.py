@@ -20,6 +20,7 @@ import zipfile
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
@@ -161,8 +162,17 @@ def _public(files):
 
 
 # ------------------------------------------------------------------ ex 5
-def _make_stream(src, workdir, p: LadderParams, v: VideoIn, job=None, fmt="hls"):
-    """Ladder + HLS or DASH packaging into STREAMS_DIR/<id>/ (served at /streams/<id>/)."""
+PACKAGERS = {"hls": transcode.package_hls, "dash": transcode.package_dash}
+
+
+def _make_stream(src, workdir, p: LadderParams, v: VideoIn, job=None,
+                 fmt: Literal["hls", "dash"] = "hls"):
+    """Ladder + HLS or DASH packaging into STREAMS_DIR/<id>/ (served at /streams/<id>/).
+
+    Only a complete package is moved to STREAMS_DIR: if ffmpeg fails, the request folder
+    (with the partial output) is deleted by job_dir() and nothing is served."""
+    package = PACKAGERS[fmt]                     # KeyError on anything else (PR #2 review)
+
     def progress(i, n, rung):
         if job and rung is not None:
             job.set_stage(i, "encoding %s" % rung.name)
@@ -171,7 +181,6 @@ def _make_stream(src, workdir, p: LadderParams, v: VideoIn, job=None, fmt="hls")
     if job:
         job.set_stage(len(p.rungs) - 1, "packaging %s" % fmt.upper())
     sid = workdir.name[:12]
-    package = transcode.package_dash if fmt == "dash" else transcode.package_hls
     manifest = package(files, workdir / "stream", p.segment_s).name
     cleanup_streams()
     STREAMS_DIR.mkdir(parents=True, exist_ok=True)

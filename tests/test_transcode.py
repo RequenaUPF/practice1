@@ -266,32 +266,84 @@ def test_gui_is_served():
 
 
 # ---------------------------------------------------------------- ex 7 (issue #1): DASH
-def test_dash_mpd_has_one_representation_per_rung(lib):
+MPD_NS = "{urn:mpeg:dash:schema:mpd:2011}"
+
+
+def make_dash(ladder, segment_s=1, source="clip.mp4"):
     import xml.etree.ElementTree as ET
-    r = client.post("/video/dash", data={"source": "clip.mp4", "ladder": "240:300k,144:150k",
-                                         "segment_s": 1})
+    r = client.post("/video/dash", data={"source": source, "ladder": ladder,
+                                         "segment_s": segment_s})
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["mpd"].endswith("/manifest.mpd") and "player" not in d
     mpd = client.get(d["mpd"])
     assert mpd.status_code == 200
-    ns = {"m": "urn:mpeg:dash:schema:mpd:2011"}
     root = ET.fromstring(mpd.text)
-    sets = root.findall(".//m:AdaptationSet", ns)
-    assert len(sets) == 2                                   # video + audio
-    video_reps = sets[0].findall("m:Representation", ns)
+    sets = {s.get("contentType"): s for s in root.iter(MPD_NS + "AdaptationSet")}
+    return d, root, sets
+
+
+def segment_files(d, rep):
+    """Init + media segment URLs of one Representation (SegmentTemplate, $Number%03d$)."""
+    t = rep.find(MPD_NS + "SegmentTemplate")
+    base = d["mpd"].rsplit("/", 1)[0] + "/"
+    rid = rep.get("id")
+    init = base + t.get("initialization").replace("$RepresentationID$", rid)
+    media, n, out = t.get("media").replace("$RepresentationID$", rid), int(t.get("startNumber")), []
+    while True:
+        url = base + media.replace("$Number%03d$", "%03d" % n)
+        if client.get(url).status_code != 200:
+            return init, out
+        out.append(url)
+        n += 1
+
+
+def test_dash_mpd_has_one_representation_per_rung(lib):
+    d, root, sets = make_dash("240:300k,144:150k")
+    assert set(sets) == {"video", "audio"}
+    video_reps = sets["video"].findall(MPD_NS + "Representation")
     assert sorted((int(x.get("width")), int(x.get("height"))) for x in video_reps) == \
         [(192, 144), (320, 240)]
     assert all(int(x.get("bandwidth")) > 0 for x in video_reps)
-    # one segment template, same duration for every representation = aligned segments
-    tmpl = root.findall(".//m:SegmentTemplate", ns)
-    assert {t.get("duration") and int(t.get("duration")) / int(t.get("timescale"))
-            for t in sets[0].iter("{urn:mpeg:dash:schema:mpd:2011}SegmentTemplate")} == {1.0}
-    assert tmpl
-    init = tmpl[0].get("initialization").replace("$RepresentationID$", "0")
-    assert client.get(d["mpd"].replace("manifest.mpd", init)).status_code == 200
+    # PR #2 review: the audio set must really hold ONE audio representation (AAC)
+    audio_reps = sets["audio"].findall(MPD_NS + "Representation")
+    assert len(audio_reps) == 1 and audio_reps[0].get("codecs").startswith("mp4a")
 
 
-def test_dash_bad_ladder_is_422(lib):
-    r = client.post("/video/dash", data={"source": "clip.mp4", "ladder": "720p"})
+def test_dash_segments_are_aligned_across_rungs(lib, tmp_path):
+    """PR #2 review: alignment proven on the files, not only read from the MPD: every
+    representation has the same number of segments and each segment starts with an I frame."""
+    d, root, sets = make_dash("240:300k,144:150k")
+    counts = []
+    for rep in sets["video"].findall(MPD_NS + "Representation"):
+        init, media = segment_files(d, rep)
+        assert client.get(init).status_code == 200            # each init is served
+        counts.append(len(media))
+        for k, url in enumerate(media):
+            p = tmp_path / ("r%s_%d.mp4" % (rep.get("id"), k))
+            p.write_bytes(client.get(init).content + client.get(url).content)
+            assert video.frame_types(p)["sequence"][0] == "I"
+    assert counts[0] == counts[1] == 2                          # 2 s clip, 1 s segments
+
+
+def test_dash_single_rung_without_audio(lib, tmp_path):
+    """PR #2 review: one rung + an input with no audio -> one AdaptationSet only."""
+    silent = lib / "silent.mp4"
+    ffmpeg(["-i", lib / "clip.mp4", "-an", "-c:v", "copy", silent])
+    d, root, sets = make_dash("240:300k", source="silent.mp4")
+    assert set(sets) == {"video"}
+    assert len(sets["video"].findall(MPD_NS + "Representation")) == 1
+
+
+@pytest.mark.parametrize("data", [{"ladder": "720p"}, {"segment_s": 0}, {"segment_s": 11}])
+def test_dash_bad_params_are_422(lib, data):
+    r = client.post("/video/dash", data={"source": "clip.mp4", **data})
     assert r.status_code == 422
+
+
+def test_dash_ffmpeg_error_hides_server_paths(lib, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("/data/work/abc/manifest.mpd: Invalid argument")
+    monkeypatch.setitem(routes.PACKAGERS, "dash", boom)
+    r = client.post("/video/dash", data={"source": "clip.mp4", "ladder": "144:150k"})
+    assert r.status_code == 422 and "/data" not in r.text
