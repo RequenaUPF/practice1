@@ -57,8 +57,8 @@ python scripts/codec_wars.py videos/$B --bitrates 500k 1M 2M 4M --out evidence/p
 | 7 | PR with AI review + decision | [`docs/p2/ex7_pipeline/`](docs/p2/ex7_pipeline/README.md), [`.github/workflows/`](.github/workflows/) |
 | 8 | `git diff --stat` + metrics table | [`docs/p2/ex8_refactor.md`](docs/p2/ex8_refactor.md), [`evidence/p2/ex8/`](evidence/p2/ex8/) |
 | 9 | `AI_EVALUATION.md` with real cases | [`AI_EVALUATION.md`](AI_EVALUATION.md) |
-| 10 | 3-minute video + one-page reflection (Marc, no AI) | [`docs/p2/ex10_final.md`](docs/p2/ex10_final.md) |
-| Bonus | AV1 speedrun / ladder leaderboard | not attempted |
+| 10 | 3-minute video + one-page reflection (Marc, no AI) | [`docs/p2/ex10_final.md`](docs/p2/ex10_final.md), how the video was made: [`docs/p2/ex10_video/`](docs/p2/ex10_video/README.md) |
+| Bonus | AV1 speedrun / ladder leaderboard | search script ready ([`scripts/bonus.py`](scripts/bonus.py)); needs VMAF: run it in the libvmaf container |
 
 ## Results in one view (BBB 1080p, first 20 s)
 

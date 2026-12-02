@@ -1,8 +1,11 @@
 # P2 ex 10 - The final video + reflection
 
 ## The video (3 minutes)
-- Link: <!-- YouTube / Drive link here. Do NOT upload the video to GitHub (.gitignore). -->
-- Format chosen: <!-- tutorial / trailer / ad / documentary / sketch / music video... -->
+- File: `Lab4/video_final/monster_api_p2.mp4` (3:00, 720p, made by the agent: see
+  [`ex10_video/`](ex10_video/README.md)). Silent on purpose: add your voice-over or music.
+- Link: <!-- Marc: upload it to YouTube / Drive and paste the link. NOT to GitHub. -->
+- Format: trailer + tutorial in 4 chapters (GUI demo, Codec Wars with a 2x2 codec comparison
+  at 500 kbps, ladder + HLS quality switching, the AI pipeline) + the bug that almost won.
 
 Material the API already produces for it (all reproducible with the README commands):
 the GUI at `/ui/` (upload -> codec -> progress -> play), the HLS player switching quality

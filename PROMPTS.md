@@ -101,7 +101,19 @@ lines -2; first pass made the code longer (F6); one bug introduced and caught by
 log, commits and evidence files. Marc should check it against his own impression.
 
 ## Ex 10 - Final video
-Template only: [`docs/p2/ex10_final.md`](docs/p2/ex10_final.md).
+- Marc's second prompt: *"Fes tot el que puguis per acabar el treball sense mi. Quan acabis,
+  ja acabaré les explicacions."*
+- The agent made the 3-minute video (trailer + tutorial, silent track for Marc's voice-over):
+  GUI recorded with headless Chrome, 2x2 codec comparison encoded by the API's own
+  `transcode.convert`, cards drawn with Pillow, scenes joined with ffmpeg. Sources and contact
+  sheet: [`docs/p2/ex10_video/`](docs/p2/ex10_video/README.md). The reflection stays Marc's
+  (no AI): [`docs/p2/ex10_final.md`](docs/p2/ex10_final.md).
+
+## Bonus
+`scripts/bonus.py`: AV1 speedrun (SVT-AV1 presets x CRF bisection, fastest encode with VMAF >= 90)
+and ladder leaderboard (5 splits of a total bitrate budget, mean VMAF). Tested with
+`--metric psnr` on 3 s (the search works); the real run needs the libvmaf container. Not
+submitted to any leaderboard.
 
 ---
 
