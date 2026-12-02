@@ -49,7 +49,9 @@ task with it (ex 2) and its bugs: [`first_task_log.md`](docs/p2/ex1_agent/first_
 - **3 full runs** were needed: (1) timings contaminated by the agent running tests at the
   same time (F2); (2) quality metric pairing frames by timestamp: H.265/AV1 stuck at ~31 dB
   (F1, the serious one; buggy output kept in `evidence/p2/ex9/`); (3) valid.
-- Not done by the agent (course rule): the analysis "when is AV1 worth it?". VMAF not measured
+- Analysis "when is AV1 worth it?": first left to Marc (slides: "without AI"); after the professor
+  allowed AI for it in class, Marc wrote a draft and the agent corrected it against the data
+  (savings at equal PSNR, encoding speed vs real time, break-even example). VMAF not measured
   (no ffmpeg with libvmaf available; Marc chose not to build the Docker image): PSNR-Y + SSIM.
 
 ## Ex 4 - Encoding ladder

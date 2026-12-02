@@ -50,7 +50,7 @@ python scripts/codec_wars.py videos/$B --bitrates 500k 1M 2M 4M --out evidence/p
 |---|---|---|
 | 1 | improved agent setup + log of its first task | [`docs/p2/ex1_agent/`](docs/p2/ex1_agent/README.md), `AI_CONTEXT.md`, [`.claude/`](.claude/) |
 | 2 | endpoint + what the agent did and what had to be fixed | `/video/convert`, [`docs/p2/ex1_agent/first_task_log.md`](docs/p2/ex1_agent/first_task_log.md), `PROMPTS.md` |
-| 3 | table + chart + trade-off analysis (Marc, no AI) | [`docs/p2/ex3_codec_wars.md`](docs/p2/ex3_codec_wars.md), [`evidence/p2/ex3/`](evidence/p2/ex3/) |
+| 3 | table + chart + trade-off analysis (Marc + Claude, AI allowed by the professor in class) | [`docs/p2/ex3_codec_wars.md`](docs/p2/ex3_codec_wars.md), [`evidence/p2/ex3/`](evidence/p2/ex3/) |
 | 4 | endpoint + ladder with justification | `/video/ladder`, [`docs/p2/ex4_ladder.md`](docs/p2/ex4_ladder.md) |
 | 5 | GIF of the player switching quality | [`evidence/p2/ex5/player_quality_switching.gif`](evidence/p2/ex5/player_quality_switching.gif) (forced), [`player_abr_auto_throttled.gif`](evidence/p2/ex5/player_abr_auto_throttled.gif) (ABR under throttling) |
 | 6 | working demo | `/ui/`, screenshots in [`evidence/p2/ex6/`](evidence/p2/ex6/) |

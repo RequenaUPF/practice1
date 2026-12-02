@@ -48,9 +48,45 @@ Notes on the data (facts, not analysis):
 
 Raw data: [`evidence/p2/ex3/results.json`](../../evidence/p2/ex3/results.json).
 
-## Trade-off analysis: when is AV1 worth it? (written by Marc, without AI)
+## Trade-off analysis: when is AV1 worth it?
 
-> Course rule: the analysis of ex 3 is written by you, without AI. Nothing below this line
-> was written or edited by an AI agent.
+> Written by Marc with Claude's help: the professor allowed AI for this part in class
+> (2 December 2026), after the statement slides said "without AI". Marc's ideas, corrected
+> against the measured data.
 
-<!-- Marc: write here -->
+**1. AV1 compresses the most at every bitrate.** In every row it has the lowest *real*
+bitrate (515 / 1035 / 2045 / 4048 kbps) and the highest PSNR-Y (35.2 / 38.3 / 41.1 / 43.6 dB).
+Read on the rate-quality curve (log interpolation between measured points), to get the same
+PSNR as AV1, H.265 needs about **30-39 % more bits** (739 vs 515 kbps at 35.2 dB, 1663 vs 1035 at
+38.3 dB, 3378 vs 2045 at 41.1 dB), VP9 about **24-27 % more** and VP8 about **70 % more**.
+
+**2. The gain matters most when bits are scarce.** At a 4M target all codecs except VP8 end up
+between 43.1 and 43.6 dB: at that quality the differences are small in dB and hard to see.
+At 500k-1M the same saving is the difference between a watchable and a blocky picture
+(VP8: 31.4 dB at 500k). So AV1 pays off most for low-bandwidth delivery: mobile networks,
+lower rungs of a ladder, many simultaneous viewers.
+
+**3. The price is encoding time, not file size.** Encoding time depends on the codec and its
+preset, not on the target bitrate (AV1: 41-53 s for the 20 s clip at every target). AV1
+(SVT-AV1 preset 8) is 7-25 % slower than H.265 (x265 medium): 41 vs 33 s at 500k, 53 vs 50 s
+at 4M. It is faster than VP9 (58-77 s), which compresses worse, so VP9 loses on both axes.
+
+**4. Not for live with this setup.** Real time needs 30 frames/s; AV1 reached 11-15 fps on
+2 CPUs (H.265 12-18, VP9 8-10). Live AV1 needs a faster preset (with less compression), more
+cores, or a hardware encoder. For live on modest hardware H.264/H.265 are the safe choice.
+
+**5. When is AV1 worth it?** When a video is **encoded once and watched many times**: the extra
+encoding is paid once, the saved bits are saved on every view. Example with our numbers for
+a 10-minute video at the ~1 Mbps level: AV1 saves about 630 kbps vs H.265 (1663 -> 1035), i.e.
+about 47 MB per view, and costs about 280 s more of 2-CPU encoding. With illustrative cloud
+prices (assumptions, not measured: 0.05 EUR/GB of CDN traffic, 0.04 EUR per vCPU-hour) that
+is ~0.002 EUR saved per view against ~0.006 EUR paid once: it pays back after about three views.
+That is why YouTube and Netflix use it. It is **not** worth it for videos watched once or twice,
+for live streaming without hardware encoders, or when viewers have old devices without AV1
+hardware decoding (H.264 plays everywhere).
+
+**Limits of these conclusions.** Quality is PSNR-Y and SSIM, not VMAF (no ffmpeg with libvmaf
+available); PSNR does not measure perceived quality, and x265 and SVT-AV1 tune for the eye, not
+for PSNR. One 20 s animated clip (easy to compress) on one machine. One preset per encoder:
+slower presets change both compression and time. Single-pass rate control does not hit the
+target (VP9 +53 % at 500k), so codecs are compared at equal quality, not at equal target.

@@ -10,8 +10,9 @@ told to, and say which lab: "Ex 2 (P2)" is not "Ex 2" of S2.)
 1. **Never** `git push`, never open PRs or issues yourself unless the task says so: Marc decides.
 2. **Never** commit videos or anything under `videos/` (except its README). Evidence goes to
    `evidence/p2/exN/` (JSON, text, PNG, small GIF < 5 MB).
-3. **Never** write the analysis of P2 ex 3 or the reflection of P2 ex 10: the course says they
-   are written by Marc without AI. Leave a clearly marked placeholder and stop.
+3. **Never** write the reflection of P2 ex 10: the course says it is written by Marc without
+   AI. (Ex 3's analysis was also "without AI" in the slides; the professor allowed AI for it in
+   class, so it was written with Claude's help and is marked as such.)
 4. Run `pytest` and `pycodestyle app services tests scripts` before saying "done", and paste the
    last lines of their output in your final message. "Should work" is not a result.
 5. Verify media by probing the output (codec, size, frames, keyframes), not by the status code.
