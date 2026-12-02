@@ -93,44 +93,53 @@ def chart(out, rows, meta):
     codecs = list(dict.fromkeys(r["codec"] for r in rows))
     colors = dict(zip(codecs, ["#e45756", "#f58518", "#4c78a8", "#54a24b", "#9d755d"]))
     fig, axes = plt.subplots(1, 3, figsize=(16, 4.8))
-    # 1. rate-quality curve
-    ax = axes[0]
-    for c in codecs:
-        pts = sorted((r["real_kbps"], r[metric]) for r in rows if r["codec"] == c)
-        ax.plot(*zip(*pts), "o-", color=colors[c], label=c.upper())
-    ax.set(xlabel="real bitrate (kbps)", ylabel=METRIC[metric], title="Quality vs bitrate")
-    ax.grid(alpha=.3)
-    ax.legend()
-    # 2. encoding time per codec and target bitrate
-    ax = axes[1]
-    targets = list(dict.fromkeys(r["target_bitrate"] for r in rows))
-    width = .8 / len(codecs)
-    for k, c in enumerate(codecs):
-        ys = [next((r["encode_s"] for r in rows if r["codec"] == c and
-                    r["target_bitrate"] == t), 0) for t in targets]
-        ax.bar([i + k * width for i in range(len(targets))], ys, width, color=colors[c],
-               label=c.upper())
-    ax.set_xticks([i + width * (len(codecs) - 1) / 2 for i in range(len(targets))], targets)
-    ax.set(xlabel="target bitrate", ylabel="encoding time (s)",
-           title="Encoding time (%.0f s clip, %d CPUs)" % (meta["duration_s"], meta["cpus"]))
-    ax.grid(axis="y", alpha=.3)
-    # 3. quality vs encoding time (the trade-off)
-    ax = axes[2]
-    for c in codecs:
-        pts = [(r["encode_s"], r[metric]) for r in rows if r["codec"] == c]
-        ax.scatter(*zip(*pts), color=colors[c], label=c.upper(), s=50)
-        for r in rows:
-            if r["codec"] == c:
-                ax.annotate(r["target_bitrate"], (r["encode_s"], r[metric]), fontsize=7,
-                            xytext=(4, 2), textcoords="offset points")
-    ax.set(xlabel="encoding time (s)", ylabel=METRIC[metric], title="Quality vs cost")
-    ax.set_xscale("log")
-    ax.grid(alpha=.3)
+    rate_quality(axes[0], rows, codecs, colors, metric)
+    encode_times(axes[1], rows, codecs, colors, meta)
+    quality_vs_cost(axes[2], rows, codecs, colors, metric)
     fig.suptitle("Codec Wars - Big Buck Bunny %.0f s, %dx%d"
                  % (meta["duration_s"], meta["width"], meta["height"]))
     fig.tight_layout()
     fig.savefig(out / "codec_wars.png", dpi=110)
     plt.close(fig)
+
+
+def of(rows, codec):
+    return [r for r in rows if r["codec"] == codec]
+
+
+def rate_quality(ax, rows, codecs, colors, metric):
+    for c in codecs:
+        pts = sorted((r["real_kbps"], r[metric]) for r in of(rows, c))
+        ax.plot(*zip(*pts), "o-", color=colors[c], label=c.upper())
+    ax.set(xlabel="real bitrate (kbps)", ylabel=METRIC[metric], title="Quality vs bitrate")
+    ax.grid(alpha=.3)
+    ax.legend()
+
+
+def encode_times(ax, rows, codecs, colors, meta):
+    targets = list(dict.fromkeys(r["target_bitrate"] for r in rows))
+    width = .8 / len(codecs)
+    for k, c in enumerate(codecs):
+        times = {r["target_bitrate"]: r["encode_s"] for r in of(rows, c)}
+        ax.bar([i + k * width for i in range(len(targets))],
+               [times.get(t, 0) for t in targets], width, color=colors[c], label=c.upper())
+    ax.set_xticks([i + width * (len(codecs) - 1) / 2 for i in range(len(targets))], targets)
+    ax.set(xlabel="target bitrate", ylabel="encoding time (s)",
+           title="Encoding time (%.0f s clip, %d CPUs)" % (meta["duration_s"], meta["cpus"]))
+    ax.grid(axis="y", alpha=.3)
+
+
+def quality_vs_cost(ax, rows, codecs, colors, metric):
+    for c in codecs:
+        mine = of(rows, c)
+        ax.scatter([r["encode_s"] for r in mine], [r[metric] for r in mine],
+                   color=colors[c], label=c.upper(), s=50)
+        for r in mine:
+            ax.annotate(r["target_bitrate"], (r["encode_s"], r[metric]), fontsize=7,
+                        xytext=(4, 2), textcoords="offset points")
+    ax.set(xlabel="encoding time (s)", ylabel=METRIC[metric], title="Quality vs cost")
+    ax.set_xscale("log")
+    ax.grid(alpha=.3)
 
 
 if __name__ == "__main__":

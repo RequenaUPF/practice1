@@ -6,9 +6,10 @@ of the server's video folder in `source` (see app/videos.py), and optionally `st
 (volume mode) through services/video.py, always via `heavy()` (max 4 at once, see ex 10 of P1).
 """
 from contextlib import contextmanager
+from dataclasses import dataclass
 from enum import Enum
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
 from app.concurrency import heavy
@@ -71,6 +72,28 @@ def _duration(default=None):
                 description="seconds to process (empty = until the end)")
 
 
+@dataclass
+class VideoIn:
+    """The input of every video endpoint (P2 ex 8: one FastAPI dependency instead of the
+    same 4 parameters repeated in 15 signatures)."""
+    file: UploadFile | None
+    source: str | None
+    start: float = 0.0
+    duration: float | None = None
+
+    async def path(self, workdir):
+        return await get_video(workdir, self.file, self.source)
+
+
+def video_in(file: UploadFile | None = _file(), source: str | None = _source(),
+             start: float = _start(), duration: float | None = _duration()):
+    return VideoIn(file, source, start, duration)
+
+
+def video_only(file: UploadFile | None = _file(), source: str | None = _source()):
+    return VideoIn(file, source)
+
+
 # ------------------------------------------------------------------ library
 @router.get("/library")
 def library():
@@ -80,23 +103,20 @@ def library():
 
 # ------------------------------------------------------------------ ex 2
 @router.post("/resolution", response_class=Response, responses=MP4)
-async def resolution(file: UploadFile | None = _file(), source: str | None = _source(),
-                     width: int = Form(..., ge=16, le=3840),
+async def resolution(v: VideoIn = Depends(video_in), width: int = Form(..., ge=16, le=3840),
                      height: int = Form(-1, ge=-1, le=2160,
                                         description="-1 keeps the aspect ratio"),
                      algorithm: Algorithm = Form(Algorithm.bicubic),
-                     crf: int = Form(23, ge=0, le=51),
-                     start: float = _start(), duration: float | None = _duration()):
+                     crf: int = Form(23, ge=0, le=51)):
     """Ex 2: change the resolution (ffmpeg `scale`). Returns an MP4 (H.264 + AAC)."""
     _check_even("width", width)
     _check_even("height", height)
     if height == 0:
         raise HTTPException(422, "height must be -1 or > 0")
     with output_dir() as d:
-        src = await get_video(d, file, source)
         out = d / ("resized_%dx%s.mp4" % (width, height if height > 0 else "auto"))
-        await heavy(video.change_resolution, src, out, width, height, algorithm.value, crf,
-                    start, duration)
+        await heavy(video.change_resolution, await v.path(d), out, width, height,
+                    algorithm.value, crf, v.start, v.duration)
         info = video.video_info(await heavy(video.probe, out))["video"]
     size = "%dx%d" % (info["width"], info["height"])
     return send_file(out, d, headers={"X-Resolution": size})
@@ -104,16 +124,15 @@ async def resolution(file: UploadFile | None = _file(), source: str | None = _so
 
 # ------------------------------------------------------------------ ex 3
 @router.post("/chroma", response_class=Response, responses=MP4)
-async def chroma(file: UploadFile | None = _file(), source: str | None = _source(),
-                 scheme: Chroma = Form(Chroma.s420), crf: int = Form(23, ge=0, le=51),
-                 start: float = _start(), duration: float | None = _duration()):
+async def chroma(v: VideoIn = Depends(video_in), scheme: Chroma = Form(Chroma.s420),
+                 crf: int = Form(23, ge=0, le=51)):
     """Ex 3: re-encode the video (H.264) with another chroma subsampling. Video only.
 
     Header `X-Bytes`: size of the result."""
     with output_dir() as d:
-        src = await get_video(d, file, source)
         out = d / ("chroma_%s.mp4" % scheme.value.replace(":", ""))
-        await heavy(video.change_chroma, src, out, scheme.value, crf, start, duration)
+        await heavy(video.change_chroma, await v.path(d), out, scheme.value, crf, v.start,
+                    v.duration)
     return send_file(out, d, headers={"X-Chroma-Scheme": scheme.value,
                                       "X-Bytes": str(out.stat().st_size)})
 
@@ -130,12 +149,11 @@ async def chroma_compare(file: UploadFile | None = _file(), source: str | None =
 
 # ------------------------------------------------------------------ ex 4
 @router.post("/info")
-async def info(file: UploadFile | None = _file(), source: str | None = _source()):
+async def info(v: VideoIn = Depends(video_only)):
     """Ex 4: relevant data of a video (ffprobe JSON): codec, profile/level, bitrate, fps,
     pix_fmt, duration, resolution, audio streams..."""
     with job_dir() as d:
-        src = await get_video(d, file, source)
-        return video.video_info(await heavy(video.probe, src))
+        return video.video_info(await heavy(video.probe, await v.path(d)))
 
 
 # ------------------------------------------------------------------ ex 5
@@ -166,11 +184,10 @@ async def bbb_container(file: UploadFile | None = _file(),
 
 # ------------------------------------------------------------------ ex 6
 @router.post("/tracks")
-async def tracks(file: UploadFile | None = _file(), source: str | None = _source()):
+async def tracks(v: VideoIn = Depends(video_only)):
     """Ex 6: how many tracks the file has, and the type and codec of each one."""
     with job_dir() as d:
-        src = await get_video(d, file, source)
-        return video.tracks(await heavy(video.probe, src))
+        return video.tracks(await heavy(video.probe, await v.path(d)))
 
 
 # ------------------------------------------------------------------ ex 7
@@ -178,89 +195,94 @@ MV_CODECS = ("h264", "mpeg2video", "mpeg4")
 
 
 @router.post("/motion-vectors", response_class=Response, responses=MP4)
-async def motion_vectors(file: UploadFile | None = _file(), source: str | None = _source(),
-                         show_blocks: bool = Form(True, description="draw the macroblocks"),
-                         start: float = _start(), duration: float | None = _duration()):
+async def motion_vectors(v: VideoIn = Depends(video_in),
+                         show_blocks: bool = Form(True, description="draw the macroblocks")):
     """Ex 7: video with the macroblocks and the motion vectors drawn on it (codecview).
 
     Arrows: forward MVs of P frames, forward and backward MVs of B frames. Grid: the
     16x16 macroblocks. The input must be H.264 (or MPEG-2 / MPEG-4 part 2)."""
     with output_dir() as d:
-        src = await get_video(d, file, source)
+        src = await v.path(d)
         codec = video.video_info(await heavy(video.probe, src))["video"]["codec"]
         if codec not in MV_CODECS:
             raise HTTPException(422, "motion vectors are exported by the %s decoders only, "
                                      "this video is %s" % ("/".join(MV_CODECS), codec))
         out = d / "motion_vectors.mp4"
-        await heavy(video.motion_vectors, src, out, show_blocks, start, duration)
+        await heavy(video.motion_vectors, src, out, show_blocks, v.start, v.duration)
     return send_file(out, d)
 
 
 # ------------------------------------------------------------------ ex 8
 @router.post("/yuv-histogram", response_class=Response, responses=MP4)
-async def yuv_histogram(file: UploadFile | None = _file(), source: str | None = _source(),
+async def yuv_histogram(v: VideoIn = Depends(video_in),
                         layout: HistogramLayout = Form(HistogramLayout.side),
-                        height: int = Form(480, ge=240, le=1080),
-                        start: float = _start(), duration: float | None = _duration()):
+                        height: int = Form(480, ge=240, le=1080)):
     """Ex 8: video showing its YUV histogram (ffmpeg `histogram` filter: Y, U, V graphs).
 
     layout=side: video + histograms side by side; layout=only: just the histograms."""
     _check_even("height", height)
     with output_dir() as d:
-        src = await get_video(d, file, source)
         out = d / "yuv_histogram.mp4"
-        await heavy(video.yuv_histogram, src, out, layout.value, height, start, duration)
+        await heavy(video.yuv_histogram, await v.path(d), out, layout.value, height, v.start,
+                    v.duration)
     return send_file(out, d)
 
 
 # ------------------------------------------------------------------ ex 9
-async def _gop(d, file, source, gop, bframes, scenecut, crf, start, duration, max_frames):
-    src = await get_video(d, file, source)
-    params = {"reencoded": gop is not None or bframes is not None}
+@dataclass
+class GopParams:
+    gop: int | None
+    bframes: int | None
+    scenecut: bool
+    crf: int
+
+
+def gop_params(gop: int | None = Form(None, ge=1, le=600,
+                                      description="-g: max frames between I frames. If gop "
+                                                  "or bframes is given the video is "
+                                                  "re-encoded"),
+               bframes: int | None = Form(None, ge=0, le=16,
+                                          description="-bf: max consecutive B frames"),
+               scenecut: bool = Form(True, description="let x264 add I frames at scene cuts"),
+               crf: int = Form(23, ge=0, le=51)):
+    return GopParams(gop, bframes, scenecut, crf)
+
+
+async def _gop(d, v: VideoIn, p: GopParams, max_frames):
+    src = await v.path(d)
+    params = {"reencoded": p.gop is not None or p.bframes is not None}
     if params["reencoded"]:
-        gop = 250 if gop is None else gop           # x264's defaults
-        bframes = 3 if bframes is None else bframes
+        gop = 250 if p.gop is None else p.gop           # x264's defaults
+        bframes = 3 if p.bframes is None else p.bframes
         enc = d / "gop.mp4"
-        await heavy(video.encode_gop, src, enc, gop, bframes, scenecut, crf, start, duration)
+        await heavy(video.encode_gop, src, enc, gop, bframes, p.scenecut, p.crf, v.start,
+                    v.duration)
         src = enc
-        params.update(gop=gop, bframes=bframes, scenecut=scenecut, crf=crf,
+        params.update(gop=gop, bframes=bframes, scenecut=p.scenecut, crf=p.crf,
                       file_bytes=enc.stat().st_size)
-    elif start or duration:
+    elif v.start or v.duration:
         raise HTTPException(422, "start/duration need a re-encode: give `gop` or `bframes`")
     result = await heavy(video.frame_types, src, max_frames)
     return {"encode": params, **result}
 
 
 @router.post("/gop")
-async def gop(file: UploadFile | None = _file(), source: str | None = _source(),
-              gop: int | None = Form(None, ge=1, le=600,
-                                     description="-g: max frames between I frames. If gop or "
-                                                 "bframes is given the video is re-encoded"),
-              bframes: int | None = Form(None, ge=0, le=16,
-                                         description="-bf: max consecutive B frames"),
-              scenecut: bool = Form(True, description="let x264 add I frames at scene cuts"),
-              crf: int = Form(23, ge=0, le=51), start: float = _start(),
-              duration: float | None = _duration(),
+async def gop(v: VideoIn = Depends(video_in), p: GopParams = Depends(gop_params),
               max_frames: int = Form(1000, ge=0, le=20000,
                                      description="frames listed one by one in `frames`")):
     """Ex 9: frame type sequence (I/P/B) and size of each frame, with per-type stats and
     GOP lengths. Without gop/bframes it analyses the video as it is."""
     with job_dir() as d:
-        return await _gop(d, file, source, gop, bframes, scenecut, crf, start, duration,
-                          max_frames)
+        return await _gop(d, v, p, max_frames)
 
 
 @router.post("/gop/chart", response_class=Response,
              responses={200: {"content": {"image/png": {}}}})
-async def gop_chart(file: UploadFile | None = _file(), source: str | None = _source(),
-                    gop: int | None = Form(None, ge=1, le=600),
-                    bframes: int | None = Form(None, ge=0, le=16),
-                    scenecut: bool = Form(True), crf: int = Form(23, ge=0, le=51),
-                    start: float = _start(), duration: float | None = _duration()):
+async def gop_chart(v: VideoIn = Depends(video_in), p: GopParams = Depends(gop_params)):
     """Ex 9: the same as /video/gop, as a bar chart of the frame sizes (I red, P green,
     B blue)."""
     with job_dir() as d:
-        res = await _gop(d, file, source, gop, bframes, scenecut, crf, start, duration, None)
+        res = await _gop(d, v, p, None)
         enc = res["encode"]
         title = "g=%s bf=%s" % (enc["gop"], enc["bframes"]) if enc["reencoded"] else "as is"
         png = video.gop_chart(res, d / "gop.png", title=title)

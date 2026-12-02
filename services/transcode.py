@@ -55,11 +55,15 @@ class Codec:
                 a += ["-x265-params", "scenecut=0:open-gop=0"]
         return a + list(self.extra)
 
-    def audio_args(self):
+    def audio_args(self, bitrate=None):
         """Opus goes with WebM, AAC with MP4 (what browsers accept in each container)."""
         if self.container == "webm":
-            return ["-c:a", "libopus", "-b:a", "96k"]
-        return ["-c:a", "aac", "-b:a", "128k"]
+            return ["-c:a", "libopus", "-b:a", bitrate or "96k"]
+        return ["-c:a", "aac", "-b:a", bitrate or "128k"]
+
+    def mux_args(self):
+        """MP4: index at the start, so browsers play it while downloading."""
+        return ["-movflags", "+faststart"] if self.container == "mp4" else []
 
 
 YUV420 = ("-pix_fmt", "yuv420p")
@@ -103,10 +107,9 @@ def convert(src, dst, codec_name, bitrate=None, crf=None, height=None, start=0.0
         crf = DEFAULT_CRF[codec_name]
     vf = ["-vf", "scale=-2:%d" % height] if height else []
     a = codec.audio_args() if audio else ["-an"]
-    faststart = ["-movflags", "+faststart"] if codec.container == "mp4" else []
     ffmpeg(progress_args(progress_file) + input_args(src, start, duration) + [
         "-map", "0:v:0", "-map", "0:a:0?", *vf, *codec.args(bitrate, crf), *a,
-        *faststart, dst], timeout=TIMEOUT)
+        *codec.mux_args(), dst], timeout=TIMEOUT)
     return dst
 
 
@@ -159,37 +162,49 @@ def quality(reference, distorted, workdir, vmaf=None, subsample=1):
     Returns {"vmaf": mean or None, "psnr_y": dB, "ssim": 0-1}.
     """
     vmaf = has_vmaf() if vmaf is None else vmaf
-    ref_info = video_info(probe(reference))["video"]
-    w, h = ref_info["width"], ref_info["height"]
-    log = Path(workdir) / ("vmaf_%d.json" % time.monotonic_ns())
-    split = 3 if vmaf else 2
+    ref = video_info(probe(reference))["video"]
+    log = Path(workdir) / ("vmaf_%d.json" % time.monotonic_ns()) if vmaf else None
+    graph, n = _metrics_graph(ref["width"], ref["height"], log, subsample)
+    outs = sum((["-map", "[o%d]" % i, "-f", "null", "-"] for i in range(n)), [])
+    err = ffmpeg(["-i", distorted, "-i", reference, "-filter_complex", graph, *outs],
+                 timeout=TIMEOUT)
+    return {"vmaf": _read_vmaf(log), **_parse_psnr_ssim(err)}
+
+
+def _metrics_graph(w, h, vmaf_log, subsample):
+    """filter_complex: distorted [0] scaled to the reference size, then one comparison per
+    metric (each one needs its own copy of both streams: split)."""
+    metrics = ["psnr", "ssim"]
+    if vmaf_log:
+        metrics.append("libvmaf=log_fmt=json:log_path=%s:n_subsample=%d:n_threads=2"
+                       % (vmaf_log, subsample))
+    n = len(metrics)
+    d = "".join("[d%d]" % i for i in range(n))
+    r = "".join("[r%d]" % i for i in range(n))
     # setpts=N/FRAME_RATE/TB: pair frames by NUMBER, not by timestamp. The metric filters
     # sync their inputs by timestamp, and an MKV reference (1 ms time base: 0.033 s) never
     # matches an MP4 (exact 1/30 s): frames were paired with their neighbour and H.265/AV1
     # got ~31 dB at every bitrate (bug found in the first Codec Wars run, ex 3).
-    graph = ("[0:v]scale=%d:%d:flags=bicubic,format=yuv420p,setpts=N/FRAME_RATE/TB,split=%d%s;"
-             "[1:v]format=yuv420p,setpts=N/FRAME_RATE/TB,split=%d%s;"
-             "[d0][r0]psnr[o0];[d1][r1]ssim[o1]"
-             % (w, h, split, "".join("[d%d]" % i for i in range(split)),
-                split, "".join("[r%d]" % i for i in range(split))))
-    if vmaf:
-        graph += (";[d2][r2]libvmaf=log_fmt=json:log_path=%s:n_subsample=%d:n_threads=2[o2]"
-                  % (log, subsample))
-    outs = sum((["-map", "[o%d]" % i, "-f", "null", "-"] for i in range(split)), [])
-    err = ffmpeg(["-i", distorted, "-i", reference, "-filter_complex", graph, *outs],
-                 timeout=TIMEOUT)
-    result = {"vmaf": None, "psnr_y": None, "ssim": None}
-    m = re.search(r"PSNR y:([\d.]+|inf)", err)
-    if m:
-        result["psnr_y"] = round(float(m.group(1)), 2)
-    m = re.search(r"SSIM .*?All:([\d.]+)", err)
-    if m:
-        result["ssim"] = round(float(m.group(1)), 4)
-    if vmaf and log.exists():
-        data = json.loads(log.read_text())
-        result["vmaf"] = round(data["pooled_metrics"]["vmaf"]["mean"], 2)
-        log.unlink()
-    return result
+    pts = "setpts=N/FRAME_RATE/TB"
+    graph = ["[0:v]scale=%d:%d:flags=bicubic,format=yuv420p,%s,split=%d%s" % (w, h, pts, n, d),
+             "[1:v]format=yuv420p,%s,split=%d%s" % (pts, n, r)]
+    graph += ["[d%d][r%d]%s[o%d]" % (i, i, m, i) for i, m in enumerate(metrics)]
+    return ";".join(graph), n
+
+
+def _parse_psnr_ssim(stderr):
+    psnr = re.search(r"PSNR y:([\d.]+|inf)", stderr)
+    ssim = re.search(r"SSIM .*?All:([\d.]+)", stderr)
+    return {"psnr_y": round(float(psnr.group(1)), 2) if psnr else None,
+            "ssim": round(float(ssim.group(1)), 4) if ssim else None}
+
+
+def _read_vmaf(log):
+    if not log or not log.exists():
+        return None
+    data = json.loads(log.read_text())
+    log.unlink()
+    return round(data["pooled_metrics"]["vmaf"]["mean"], 2)
 
 
 def count_frames(path):
@@ -289,14 +304,11 @@ def encode_ladder(src, workdir, ladder=DEFAULT_LADDER, codec_name="h264", fps=30
         if progress:
             progress(i, len(ladder), r)
         out = d / output_name("ladder_%s" % r.name, codec)
-        a = codec.audio_args()
-        a[a.index("-b:a") + 1] = r.audio
-        faststart = ["-movflags", "+faststart"] if codec.container == "mp4" else []
         ffmpeg(progress_args(progress_file) + input_args(src, start, duration) + [
             "-map", "0:v:0", "-map", "0:a:0?",
             "-vf", "scale=-2:%d:flags=bicubic" % r.height, "-r", fps,
             *codec.args(r.bitrate, maxrate=r.maxrate, bufsize=_double(r.maxrate), gop=gop),
-            *a, "-ac", 2, *faststart, out], timeout=TIMEOUT)
+            *codec.audio_args(r.audio), "-ac", 2, *codec.mux_args(), out], timeout=TIMEOUT)
         v = video_info(probe(out))
         files.append({"rendition": r.name, "file": out.name, "path": str(out),
                       "width": v["video"]["width"], "height": v["video"]["height"],

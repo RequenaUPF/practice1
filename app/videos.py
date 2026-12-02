@@ -43,33 +43,44 @@ async def get_video(workdir: Path, file: UploadFile | None, source: str | None) 
     if (file is None) == (not source):
         raise HTTPException(400, "send either a video file (`file`) or the name of a "
                                  "server video (`source`), not both")
-    if source:
-        if not SAFE_NAME.match(source) or not (VIDEOS_DIR / source).is_file():
-            raise HTTPException(404, "unknown video %r; available: %s"
-                                % (source, ", ".join(list_videos()) or "none"))
-        path = VIDEOS_DIR / source
-    else:
-        path = workdir / "input_video"      # the client's file name is never used as a path
-        size = 0
-        with open(path, "wb") as out:       # copy in 1 MB chunks: never 200 MB in memory
-            while chunk := await file.read(1 << 20):
-                out.write(chunk)
-                size += len(chunk)
-        if not size:
-            raise HTTPException(400, "empty file")
+    path = _server_video(source) if source else await _save_upload(file, workdir)
     try:
         # ffprobe blocks: run it in a worker thread, not in the event loop (attack A6)
         info = video.video_info(await run_in_threadpool(video.probe, path))
     except (RuntimeError, ValueError):
         raise HTTPException(400, "the file is not a video ffmpeg can read")
+    _check_limits(info)
+    return path
+
+
+def _server_video(source):
+    if not SAFE_NAME.match(source) or not (VIDEOS_DIR / source).is_file():
+        raise HTTPException(404, "unknown video %r; available: %s"
+                            % (source, ", ".join(list_videos()) or "none"))
+    return VIDEOS_DIR / source
+
+
+async def _save_upload(file, workdir):
+    path = workdir / "input_video"      # the client's file name is never used as a path
+    size = 0
+    with open(path, "wb") as out:       # copy in 1 MB chunks: never 200 MB in memory
+        while chunk := await file.read(1 << 20):
+            out.write(chunk)
+            size += len(chunk)
+    if not size:
+        raise HTTPException(400, "empty file")
+    return path
+
+
+def _check_limits(info):
     v = info["video"]
-    if not v["width"] or v["width"] > MAX_WIDTH or not v["height"] or v["height"] > MAX_HEIGHT:
+    w, h = v["width"] or 0, v["height"] or 0
+    if not 0 < w <= MAX_WIDTH or not 0 < h <= MAX_HEIGHT:
         raise HTTPException(413, "video too large: %sx%s, the limit is %dx%d"
                             % (v["width"], v["height"], MAX_WIDTH, MAX_HEIGHT))
-    if info["duration_s"] and info["duration_s"] > MAX_DURATION:
+    if (info["duration_s"] or 0) > MAX_DURATION:
         raise HTTPException(413, "video too long: %.0f s, the limit is %d s"
                             % (info["duration_s"], MAX_DURATION))
-    return path
 
 
 def send_file(path: Path, workdir: Path, media_type="video/mp4", headers=None):

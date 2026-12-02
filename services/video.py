@@ -19,6 +19,12 @@ TIMEOUT = 600
 # x264's default quality.
 X264 = ["-c:v", "libx264", "-preset", "veryfast"]
 
+
+def h264(crf, pix_fmt="yuv420p"):
+    """The H.264 re-encode used by every S2 endpoint: x264 veryfast + CRF + pixel format."""
+    return [*X264, "-crf", crf, "-pix_fmt", pix_fmt]
+
+
 CHROMA_PIX_FMTS = {"4:4:4": "yuv444p", "4:2:2": "yuv422p", "4:2:0": "yuv420p"}
 # chroma samples per pixel, relative to luma (Y=1): 4:4:4 -> 3, 4:2:2 -> 2, 4:2:0 -> 1.5
 SAMPLES_PER_PIXEL = {"4:4:4": 3.0, "4:2:2": 2.0, "4:2:0": 1.5}
@@ -161,8 +167,7 @@ def change_resolution(src, dst, width, height=-1, algorithm="bicubic", crf=23,
     ffmpeg(input_args(src, start, duration) + [
         "-map", "0:v:0", "-map", "0:a:0?",
         "-vf", "scale=%d:%d:flags=%s" % (width, h, algorithm),
-        *X264, "-crf", crf, "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", dst], timeout=TIMEOUT)
+        *h264(crf), "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", dst], timeout=TIMEOUT)
     return dst
 
 
@@ -175,8 +180,8 @@ def change_chroma(src, dst, scheme, crf=23, start=0.0, duration=None, x264_param
     """
     extra = ["-x264-params", x264_params] if x264_params else []
     log = ffmpeg(input_args(src, start, duration) + [
-        "-map", "0:v:0", *X264, "-crf", crf, *extra,
-        "-pix_fmt", CHROMA_PIX_FMTS[scheme], "-an", "-movflags", "+faststart", dst],
+        "-map", "0:v:0", *h264(crf, CHROMA_PIX_FMTS[scheme]), *extra,
+        "-an", "-movflags", "+faststart", dst],
         timeout=TIMEOUT)
     m = re.search(r"chroma_qp_offset=(-?\d+)", log)
     return int(m.group(1)) if m else None
@@ -234,8 +239,8 @@ def bbb_container(src, workdir, start=0.0, duration=20.0, aac_bitrate="128k",
              "final": d / "bbb_20s_4tracks.mp4"}
     # 1. cut (first video and first audio stream of the source)
     ffmpeg(input_args(src, start, duration) + [
-        "-map", "0:v:0", "-map", "0:a:0", *X264, "-crf", crf,
-        "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", files["cut"]],
+        "-map", "0:v:0", "-map", "0:a:0", *h264(crf), "-c:a", "copy",
+        "-movflags", "+faststart", files["cut"]],
         timeout=TIMEOUT)
     # 2. the three audio exports, all from the cut, in one ffmpeg call
     ffmpeg(["-i", files["cut"],
@@ -272,8 +277,8 @@ def motion_vectors(src, dst, show_blocks=True, start=0.0, duration=None, crf=18)
     vf = "codecview=mv=pf+bf+bb" + (":block=1" if show_blocks else "")
     ffmpeg(["-flags2", "+export_mvs", "-export_side_data", "+venc_params"]
            + input_args(src, start, duration)
-           + ["-map", "0:v:0", "-vf", vf, *X264, "-crf", crf,
-              "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart", dst], timeout=TIMEOUT)
+           + ["-map", "0:v:0", "-vf", vf, *h264(crf), "-an", "-movflags", "+faststart", dst],
+           timeout=TIMEOUT)
     return dst
 
 
@@ -297,8 +302,8 @@ def yuv_histogram(src, dst, layout="side", height=480, start=0.0, duration=None)
     else:
         graph = "[0:v]format=yuv420p,%s[out]" % hist
     ffmpeg(input_args(src, start, duration) + [
-        "-filter_complex", graph, "-map", "[out]", *X264, "-crf", 20,
-        "-an", "-movflags", "+faststart", dst], timeout=TIMEOUT)
+        "-filter_complex", graph, "-map", "[out]", *h264(20), "-an",
+        "-movflags", "+faststart", dst], timeout=TIMEOUT)
     return dst
 
 
@@ -312,8 +317,8 @@ def encode_gop(src, dst, gop, bframes, scenecut=True, crf=23, start=0.0, duratio
     """
     extra = [] if scenecut else ["-sc_threshold", 0]
     ffmpeg(input_args(src, start, duration) + [
-        "-map", "0:v:0", *X264, "-crf", crf, "-g", gop, "-bf", bframes,
-        *extra, "-pix_fmt", "yuv420p", "-an", dst], timeout=TIMEOUT)
+        "-map", "0:v:0", *h264(crf), "-g", gop, "-bf", bframes, *extra, "-an", dst],
+        timeout=TIMEOUT)
     return dst
 
 
@@ -332,21 +337,22 @@ def frame_types(src, max_frames=None):
 def summarize_gop(frames, max_frames=None):
     """Sequence string, stats per frame type and the length of each GOP (I to next I)."""
     seq = "".join(f["type"] for f in frames)
-    stats = {}
-    for t in sorted(set(seq)):
-        sizes = [f["bytes"] for f in frames if f["type"] == t]
-        stats[t] = {"count": len(sizes), "total_bytes": sum(sizes),
-                    "mean_bytes": round(sum(sizes) / len(sizes)),
-                    "min_bytes": min(sizes), "max_bytes": max(sizes)}
-    i_pos = [k for k, f in enumerate(frames) if f["type"] == "I"]
+    stats = {t: _size_stats([f["bytes"] for f in frames if f["type"] == t])
+             for t in sorted(set(seq))}
+    # GOP = from one I frame to the next (the last one: up to the end)
+    i_pos = [k for k, t in enumerate(seq) if t == "I"] + [len(frames)]
     gops = [b - a for a, b in zip(i_pos, i_pos[1:])]
-    if i_pos:
-        gops.append(len(frames) - i_pos[-1])        # the last one, up to the end
     total = sum(f["bytes"] for f in frames)
     return {"frame_count": len(frames), "total_bytes": total, "sequence": seq,
             "stats_by_type": stats, "gop_lengths": gops,
             "max_consecutive_b": max((len(run) for run in re.findall("B+", seq)), default=0),
             "frames": frames if max_frames is None else frames[:max_frames]}
+
+
+def _size_stats(sizes):
+    return {"count": len(sizes), "total_bytes": sum(sizes),
+            "mean_bytes": round(sum(sizes) / len(sizes)),
+            "min_bytes": min(sizes), "max_bytes": max(sizes)}
 
 
 def gop_chart(summary, dst, title="", width=1200, height=360):

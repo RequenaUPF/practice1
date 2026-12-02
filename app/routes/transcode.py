@@ -8,21 +8,24 @@
     GET  /jobs/{id}[/file]    ex 6  job status / result file
 
 Input video: the same `file` or `source` (+ `start`, `duration`) as every S2 endpoint.
+The parameters shared by several endpoints are FastAPI dependencies (ex 8 refactor), so the
+synchronous endpoint and its background-job twin declare them once.
 """
 import json
 import re
 import shutil
 import time
 import zipfile
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 
 from app import jobs
 from app.concurrency import heavy
-from app.routes.video import _duration, _file, _source, _start, output_dir
+from app.routes.video import VideoIn, _check_even, _file, _source, _start, output_dir, video_in
 from app.videos import get_video, send_file
 from services import transcode, video
 from services.ffmpeg_runner import DATA_DIR, job_dir, new_job_dir, remove_job_dir
@@ -33,83 +36,75 @@ STREAMS_DIR = DATA_DIR / "streams"           # served as /streams (app/main.py)
 STREAM_TTL = 3600                            # HLS outputs are kept 1 h
 BITRATE = r"^\d{2,5}k$|^\d{1,2}(\.\d)?M$"
 MEDIA = {"webm": "video/webm", "mp4": "video/mp4"}
-
-
-class CodecName(str, Enum):
-    vp8 = "vp8"
-    vp9 = "vp9"
-    h265 = "h265"
-    av1 = "av1"
-    h264 = "h264"
-
-
-class LadderCodec(str, Enum):
-    """Codecs we can put in HLS with fMP4 segments (VP8/VP9 have no HLS mapping)."""
-    h264 = "h264"
-    h265 = "h265"
-    av1 = "av1"
-
-
+# the enums follow transcode.CODECS: a new codec there appears here and in Swagger
+CodecName = Enum("CodecName", {c: c for c in transcode.CODECS}, type=str)
+# VP8/VP9 have no HLS mapping: only these go in fMP4 segments
+LadderCodec = Enum("LadderCodec", {c: c for c in transcode.HLS_CODECS}, type=str)
 DEFAULT_LADDER_TEXT = ",".join("%d:%s" % (r.height, r.bitrate)
                                for r in transcode.DEFAULT_LADDER)
 
 
-def _bitrate():
-    return Form(None, pattern=BITRATE, description="target bitrate, e.g. 2M or 1500k "
-                                                   "(empty = constant quality)")
+# ------------------------------------------------------------------ shared parameters
+@dataclass
+class ConvertParams:
+    codec: str
+    bitrate: str | None
+    crf: int | None
+    height: int | None
 
 
-def _crf():
-    return Form(None, ge=0, le=63, description="constant quality (codec's own scale); "
-                                               "ignored if bitrate is given")
+def convert_params(codec: CodecName = Form(...),
+                   bitrate: str | None = Form(None, pattern=BITRATE,
+                                              description="target bitrate, e.g. 2M or 1500k "
+                                                          "(empty = constant quality)"),
+                   crf: int | None = Form(None, ge=0, le=63,
+                                          description="constant quality (codec's own scale)"
+                                                      "; ignored if bitrate is given"),
+                   height: int | None = Form(None, ge=144, le=2160,
+                                             description="optional downscale (keeps aspect)")):
+    # x264/x265 stop at 51, libvpx/SVT-AV1 at 63
+    if crf is not None and codec.value in ("h264", "h265") and crf > 51:
+        raise HTTPException(422, "crf for %s must be 0-51" % codec.value)
+    _check_even("height", height or 0)
+    return ConvertParams(codec.value, bitrate, crf, height)
 
 
-def _ladder():
-    return Form(DEFAULT_LADDER_TEXT, description="rungs HEIGHT:BITRATE, comma separated")
+@dataclass
+class LadderParams:
+    rungs: tuple
+    codec: str
+    segment_s: int
 
 
-def _parse_ladder(text):
+def ladder_params(ladder: str = Form(DEFAULT_LADDER_TEXT,
+                                     description="rungs HEIGHT:BITRATE, comma separated"),
+                  codec: LadderCodec = Form(LadderCodec("h264")),
+                  segment_s: int = Form(4, ge=1, le=10,
+                                        description="keyframe every N s (= HLS segment)")):
     try:
-        return transcode.parse_ladder(text)
+        return LadderParams(transcode.parse_ladder(ladder), codec.value, segment_s)
     except ValueError as e:
         raise HTTPException(422, str(e))
 
 
-def _check_crf(codec, crf):
-    # x264/x265 stop at 51, libvpx/SVT-AV1 at 63
-    if crf is not None and codec in ("h264", "h265") and crf > 51:
-        raise HTTPException(422, "crf for %s must be 0-51" % codec)
-
-
-async def _seconds(src, start, duration):
-    """Duration of the output (for progress bars): the clip or the rest of the input."""
-    info = video.video_info(await heavy(video.probe, src))
-    total = max((info["duration_s"] or 0) - start, 0)
-    return min(total, duration) if duration else total
+def _convert(src, out, p: ConvertParams, v: VideoIn, progress_file=None):
+    transcode.convert(src, out, p.codec, p.bitrate, p.crf, p.height, v.start, v.duration,
+                      progress_file=progress_file)
 
 
 # ------------------------------------------------------------------ ex 2
 @router.post("/video/convert", response_class=Response,
              responses={200: {"content": {"video/webm": {}, "video/mp4": {}}}})
-async def convert(file: UploadFile | None = _file(), source: str | None = _source(),
-                  codec: CodecName = Form(...), bitrate: str | None = _bitrate(),
-                  crf: int | None = _crf(),
-                  height: int | None = Form(None, ge=144, le=2160,
-                                            description="optional downscale (keeps aspect)"),
-                  start: float = _start(), duration: float | None = _duration()):
+async def convert(v: VideoIn = Depends(video_in), p: ConvertParams = Depends(convert_params)):
     """Ex 2 (P2): convert any video to VP8 / VP9 (WebM + Opus) or H.265 / AV1 (MP4 + AAC).
 
     H.264 is also accepted as a baseline. Headers: `X-Codec`, `X-Bytes`, `X-Encode-Seconds`."""
-    _check_crf(codec.value, crf)
-    if height and height % 2:
-        raise HTTPException(422, "height must be even (4:2:0)")
-    c = transcode.CODECS[codec.value]
+    c = transcode.CODECS[p.codec]
     with output_dir() as d:
-        src = await get_video(d, file, source)
+        src = await v.path(d)
         out = d / transcode.output_name("converted", c)
         t0 = time.perf_counter()
-        await heavy(transcode.convert, src, out, codec.value, bitrate, crf, height, start,
-                    duration)
+        await heavy(_convert, src, out, p, v)
         seconds = time.perf_counter() - t0
         got = video.video_info(await heavy(video.probe, out))["video"]["codec"]
     return send_file(out, d, media_type=MEDIA[c.container],
@@ -142,19 +137,14 @@ async def codec_wars(file: UploadFile | None = _file(), source: str | None = _so
 # ------------------------------------------------------------------ ex 4
 @router.post("/video/ladder", response_class=Response,
              responses={200: {"content": {"application/zip": {}}}})
-async def ladder(file: UploadFile | None = _file(), source: str | None = _source(),
-                 ladder: str = _ladder(), codec: LadderCodec = Form(LadderCodec.h264),
-                 segment_s: int = Form(4, ge=1, le=10,
-                                       description="keyframe every N s (= HLS segment)"),
-                 start: float = _start(), duration: float | None = _duration()):
+async def ladder(v: VideoIn = Depends(video_in), p: LadderParams = Depends(ladder_params)):
     """Ex 4: encoding ladder (default 1080p 4.5M, 720p 2.5M, 480p 1.2M, 360p 700k; the
     justification is in docs/p2/ex4_ladder.md). Returns a ZIP: one MP4 per rendition +
     ladder.json (resolution, target and real bitrate, size of each)."""
-    rungs = _parse_ladder(ladder)
     with output_dir() as d:
-        src = await get_video(d, file, source)
-        files = await heavy(transcode.encode_ladder, src, d, rungs, codec.value, 30,
-                            segment_s, start, duration)
+        src = await v.path(d)
+        files = await heavy(transcode.encode_ladder, src, d, p.rungs, p.codec, 30,
+                            p.segment_s, v.start, v.duration)
         zpath = d / "ladder.zip"
         with zipfile.ZipFile(zpath, "w", zipfile.ZIP_STORED) as z:   # video: no gain deflating
             for f in files:
@@ -170,21 +160,20 @@ def _public(files):
 
 
 # ------------------------------------------------------------------ ex 5
-def _make_stream(src, workdir, rungs, codec, segment_s, start, duration, job=None):
+def _make_stream(src, workdir, p: LadderParams, v: VideoIn, job=None):
     """Ladder + HLS packaging into STREAMS_DIR/<id>/ (served at /streams/<id>/)."""
     def progress(i, n, rung):
         if job and rung is not None:
             job.set_stage(i, "encoding %s" % rung.name)
-    files = transcode.encode_ladder(src, workdir, rungs, codec, 30, segment_s, start, duration,
-                                    progress, job.progress_file if job else None)
+    files = transcode.encode_ladder(src, workdir, p.rungs, p.codec, 30, p.segment_s, v.start,
+                                    v.duration, progress, job.progress_file if job else None)
     if job:
-        job.set_stage(len(rungs) - 1, "packaging HLS")
+        job.set_stage(len(p.rungs) - 1, "packaging HLS")
     sid = workdir.name[:12]
-    dest = STREAMS_DIR / sid
-    transcode.package_hls(files, workdir / "hls", segment_s)
+    transcode.package_hls(files, workdir / "hls", p.segment_s)
     cleanup_streams()
     STREAMS_DIR.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(workdir / "hls"), str(dest))
+    shutil.move(str(workdir / "hls"), str(STREAMS_DIR / sid))
     return {"stream_id": sid, "master": "/streams/%s/master.m3u8" % sid,
             "player": "/ui/player.html?src=/streams/%s/master.m3u8" % sid,
             "renditions": _public(files)}
@@ -202,84 +191,72 @@ def cleanup_streams(now=None):
 
 
 @router.post("/video/hls")
-async def hls(file: UploadFile | None = _file(), source: str | None = _source(),
-              ladder: str = _ladder(), codec: LadderCodec = Form(LadderCodec.h264),
-              segment_s: int = Form(4, ge=1, le=10), start: float = _start(),
-              duration: float | None = _duration()):
+async def hls(v: VideoIn = Depends(video_in), p: LadderParams = Depends(ladder_params)):
     """Ex 5: encode the ladder and package it as HLS (fMP4 segments + master playlist).
 
     Returns the URL of the master playlist and of a web player (hls.js) that shows the
     quality switching. Streams are kept for 1 hour."""
-    rungs = _parse_ladder(ladder)
     with job_dir() as d:
-        src = await get_video(d, file, source)
-        return await heavy(_make_stream, src, d, rungs, codec.value, segment_s, start,
-                           duration)
+        src = await v.path(d)
+        return await heavy(_make_stream, src, d, p, v)
 
 
 # ------------------------------------------------------------------ ex 6: jobs for the GUI
-async def _new_job(kind, file, source, start, duration, stages=1):
+async def _new_job(kind, v: VideoIn, stages=1):
     d = new_job_dir()
     try:
-        src = await get_video(d, file, source)
-        seconds = await _seconds(src, start, duration)
+        src = await v.path(d)
+        info = video.video_info(await heavy(video.probe, src))
     except BaseException:
         remove_job_dir(d)
         raise
-    return jobs.Job(kind, d, seconds, stages), src
+    # seconds of output, for the progress bar: the clip or the rest of the input
+    seconds = max((info["duration_s"] or 0) - v.start, 0)
+    return jobs.Job(kind, d, min(seconds, v.duration or seconds), stages), src
 
 
 @router.post("/jobs/convert", status_code=202)
-async def job_convert(file: UploadFile | None = _file(), source: str | None = _source(),
-                      codec: CodecName = Form(...), bitrate: str | None = _bitrate(),
-                      crf: int | None = _crf(),
-                      height: int | None = Form(None, ge=144, le=2160),
-                      start: float = _start(), duration: float | None = _duration()):
+async def job_convert(v: VideoIn = Depends(video_in),
+                      p: ConvertParams = Depends(convert_params)):
     """Ex 6: /video/convert as a background job. Poll GET /jobs/{id}; then GET
     /jobs/{id}/file."""
-    _check_crf(codec.value, crf)
-    if height and height % 2:
-        raise HTTPException(422, "height must be even (4:2:0)")
-    job, src = await _new_job("convert", file, source, start, duration)
-    c = transcode.CODECS[codec.value]
+    job, src = await _new_job("convert", v)
+    c = transcode.CODECS[p.codec]
 
     def work(j):
         out = j.workdir / transcode.output_name("converted", c)
         j.stage_name = "encoding %s" % c.label
-        transcode.convert(src, out, codec.value, bitrate, crf, height, start, duration,
-                          progress_file=j.progress_file)
+        _convert(src, out, p, v, j.progress_file)
         return {"file": out.name, "url": "/jobs/%s/file" % j.id, "bytes": out.stat().st_size,
-                "media_type": MEDIA[c.container], "codec": codec.value}
+                "media_type": MEDIA[c.container], "codec": p.codec}
     return jobs.submit(job, work).as_dict()
 
 
 @router.post("/jobs/hls", status_code=202)
-async def job_hls(file: UploadFile | None = _file(), source: str | None = _source(),
-                  ladder: str = _ladder(), codec: LadderCodec = Form(LadderCodec.h264),
-                  segment_s: int = Form(4, ge=1, le=10), start: float = _start(),
-                  duration: float | None = _duration()):
+async def job_hls(v: VideoIn = Depends(video_in), p: LadderParams = Depends(ladder_params)):
     """Ex 6: /video/hls as a background job (one progress stage per rendition)."""
-    rungs = _parse_ladder(ladder)
-    job, src = await _new_job("hls", file, source, start, duration, stages=len(rungs))
-    return jobs.submit(job, lambda j: _make_stream(src, j.workdir, rungs, codec.value,
-                                                   segment_s, start, duration, j)).as_dict()
+    job, src = await _new_job("hls", v, stages=len(p.rungs))
+    return jobs.submit(job, lambda j: _make_stream(src, j.workdir, p, v, j)).as_dict()
+
+
+def _job_or_404(job_id):
+    job = jobs.get(job_id) if re.fullmatch(r"[0-9a-f]{12}", job_id) else None
+    if job is None:
+        raise HTTPException(404, "unknown job")
+    return job
 
 
 @router.get("/jobs/{job_id}")
 def job_status(job_id: str):
     """Ex 6: status, percentage, current stage and (when done) the result of a job."""
-    job = jobs.get(job_id) if re.fullmatch(r"[0-9a-f]{12}", job_id) else None
-    if job is None:
-        raise HTTPException(404, "unknown job")
-    return job.as_dict()
+    return _job_or_404(job_id).as_dict()
 
 
 @router.get("/jobs/{job_id}/file")
 def job_file(job_id: str):
     """Ex 6: the output file of a finished convert job (the browser plays it directly)."""
-    job = jobs.get(job_id) if re.fullmatch(r"[0-9a-f]{12}", job_id) else None
-    if job is None or job.status != "done" or "file" not in job.result:
-        raise HTTPException(404, "no file for this job (unknown, not finished or not a "
-                                 "convert job)")
+    job = _job_or_404(job_id)
+    if job.status != "done" or "file" not in job.result:
+        raise HTTPException(404, "no file for this job (not finished or not a convert job)")
     path = Path(job.workdir) / job.result["file"]
     return FileResponse(path, media_type=job.result["media_type"], filename=path.name)

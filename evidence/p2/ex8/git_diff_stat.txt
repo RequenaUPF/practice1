@@ -1,0 +1,7 @@
+ app/routes/transcode.py | 201 +++++++++++++++++++++---------------------------
+ app/routes/video.py     | 130 ++++++++++++++++++-------------
+ app/videos.py           |  45 +++++++----
+ scripts/codec_wars.py   |  53 +++++++------
+ services/transcode.py   |  84 +++++++++++---------
+ services/video.py       |  48 +++++++-----
+ 6 files changed, 299 insertions(+), 262 deletions(-)
