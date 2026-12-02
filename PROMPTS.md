@@ -49,8 +49,8 @@ task with it (ex 2) and its bugs: [`first_task_log.md`](docs/p2/ex1_agent/first_
 - **3 full runs** were needed: (1) timings contaminated by the agent running tests at the
   same time (F2); (2) quality metric pairing frames by timestamp: H.265/AV1 stuck at ~31 dB
   (F1, the serious one; buggy output kept in `evidence/p2/ex9/`); (3) valid.
-- Not done by the agent (course rule): the analysis "when is AV1 worth it?". VMAF column empty
-  until the script runs with the libvmaf container.
+- Not done by the agent (course rule): the analysis "when is AV1 worth it?". VMAF not measured
+  (no ffmpeg with libvmaf available; Marc chose not to build the Docker image): PSNR-Y + SSIM.
 
 ## Ex 4 - Encoding ladder
 - Agent did: `Rendition` + `DEFAULT_LADDER` + `encode_ladder()` (reuses `Codec.args` with
@@ -112,7 +112,7 @@ log, commits and evidence files. Marc should check it against his own impression
 ## Bonus
 `scripts/bonus.py`: AV1 speedrun (SVT-AV1 presets x CRF bisection, fastest encode with VMAF >= 90)
 and ladder leaderboard (5 splits of a total bitrate budget, mean VMAF). Tested with
-`--metric psnr` on 3 s (the search works); the real run needs the libvmaf container. Not
+`--metric psnr` on 3 s (the search works); a real run needs VMAF (not available). Not
 submitted to any leaderboard.
 
 ---

@@ -18,6 +18,7 @@ permissions:
 
 jobs:
   implement:
+    # needs the ANTHROPIC_API_KEY secret; issue #1 was implemented by the same agent locally
     if: github.event.label.name == 'ai-implement'
     runs-on: ubuntu-24.04
     timeout-minutes: 45

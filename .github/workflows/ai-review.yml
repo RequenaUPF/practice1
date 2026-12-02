@@ -20,12 +20,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      # without the secret the job is skipped (green), not failed: the repo also gets
+      # GitHub Copilot's automatic review, see docs/p2/ex7_pipeline/README.md
+      - name: Is the Gemini key configured?
+        id: key
+        env:
+          KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: echo "present=$([ -n "$KEY" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'yes'
         with:
           fetch-depth: 0
       - name: Diff of the PR
+        if: steps.key.outputs.present == 'yes'
         run: git diff origin/${{ github.base_ref }}...HEAD > pr.diff && wc -l pr.diff
       - uses: google-github-actions/run-gemini-cli@v0
+        if: steps.key.outputs.present == 'yes'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

@@ -30,11 +30,11 @@
 | 4M | AV1 | libsvtav1 | 52.8 | 11.3 | 9866 | 4048 | - | 43.63 | 0.9927 |
 
 Notes on the data (facts, not analysis):
-- **VMAF is missing** (`-`): the sandbox's ffmpeg has no libvmaf. To fill that column, run the
-  same script inside the FFmpeg container built from `ffmpeg/Dockerfile` (static build with
-  libvmaf):
-  `docker compose run --rm api python scripts/codec_wars.py /videos/bbb_20s_src.mp4 --bitrates 500k 1M 2M 4M --out evidence/p2/ex3`
-  (the api container sends ffmpeg to the FFmpeg container, which has libvmaf).
+- **VMAF could not be measured**: none of the ffmpeg builds we had (Ubuntu's, the agent's
+  sandbox, the VM) includes libvmaf, and the static build with libvmaf referenced in
+  `ffmpeg/Dockerfile` was not built. The script fills the VMAF column automatically when it
+  runs on an ffmpeg with libvmaf; until then quality is PSNR-Y (luma, dB) and SSIM, computed on
+  the same 599 frames for every codec.
 - **"Same bitrate" is the target, not the result:** single-pass rate control overshoots
   differently per encoder (e.g. VP9 at 500k target -> 764 kbps real, AV1 -> 515 kbps). That
   is why the left chart uses the *real* bitrate on the x axis.

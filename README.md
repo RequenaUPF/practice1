@@ -58,13 +58,13 @@ python scripts/codec_wars.py videos/$B --bitrates 500k 1M 2M 4M --out evidence/p
 | 8 | `git diff --stat` + metrics table | [`docs/p2/ex8_refactor.md`](docs/p2/ex8_refactor.md), [`evidence/p2/ex8/`](evidence/p2/ex8/) |
 | 9 | `AI_EVALUATION.md` with real cases | [`AI_EVALUATION.md`](AI_EVALUATION.md) |
 | 10 | 3-minute video + one-page reflection (Marc, no AI) | [`docs/p2/ex10_final.md`](docs/p2/ex10_final.md), how the video was made: [`docs/p2/ex10_video/`](docs/p2/ex10_video/README.md) |
-| Bonus | AV1 speedrun / ladder leaderboard | search script ready ([`scripts/bonus.py`](scripts/bonus.py)); needs VMAF: run it in the libvmaf container |
+| Bonus | AV1 speedrun / ladder leaderboard | search script ([`scripts/bonus.py`](scripts/bonus.py)), tested with PSNR; **not submitted**: the challenges are judged on VMAF, which could not be measured |
 
 ## Results in one view (BBB 1080p, first 20 s)
 
 ![Codec Wars](evidence/p2/ex3/codec_wars.png)
 
-Codec Wars (PSNR-Y; VMAF pending a run with libvmaf), from [`evidence/p2/ex3/table.md`](evidence/p2/ex3/table.md):
+Codec Wars (PSNR-Y and SSIM; **VMAF could not be measured**, see below), from [`evidence/p2/ex3/table.md`](evidence/p2/ex3/table.md):
 
 | Target | VP8 | VP9 | H.265 | AV1 |
 |---|---|---|---|---|
@@ -77,8 +77,11 @@ Default ladder (H.264): 1080p 4.5M / 720p 2.5M / 480p 1.2M / 360p 700k, PSNR-Y 4
 ![GUI](evidence/p2/ex6/gui_4_hls_result.png)
 
 ### Known limitations (P2)
-- VMAF numbers need the libvmaf ffmpeg of `ffmpeg/Dockerfile`; the sandbox where the agent
-  ran has none, so the committed table has PSNR-Y and SSIM only.
+- **VMAF was not measured.** None of the ffmpeg builds available to us has libvmaf
+  (Ubuntu's ffmpeg, the agent's sandbox, the VM). The code computes VMAF whenever the
+  ffmpeg has the `libvmaf` filter (`transcode.has_vmaf()`), and `ffmpeg/Dockerfile` points to a
+  static build that includes it, but that image was not built and tested. Ex 3 therefore
+  compares quality with PSNR-Y and SSIM, measured on the same frames.
 - Jobs live in the memory of one uvicorn process (restart = lost jobs). HLS outputs are
   deleted after 1 h.
 - H.265 plays in Safari/Edge only; AV1 HLS needs a browser with AV1 decoding.
